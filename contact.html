@@ -1,20 +1,60 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Contact London Property Services to discuss a cleaning or property maintenance quote."><title>Contact & Request a Quote | London Property Services</title>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Request a cleaning or property maintenance quote from London Property Services.">
+<title>Contact & Request a Quote | London Property Services</title>
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://london-property-services.onrender.com/contact.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="London Property Services">
 <meta property="og:title" content="Request a Cleaning or Property Services Quote | London">
-<meta property="og:description" content="Contact London Property Services about cleaning, property maintenance or outdoor work in London. Send your requirements using the enquiry form.">
+<meta property="og:description" content="Tell us what work you need and request a quote from London Property Services.">
 <meta property="og:url" content="https://london-property-services.onrender.com/contact.html">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Request a Cleaning or Property Services Quote | London">
-<meta name="twitter:description" content="Contact London Property Services about cleaning, property maintenance or outdoor work in London. Send your requirements using the enquiry form."><link rel="stylesheet" href="styles.css"></head>
-<body><header class="site-header"><a class="brand" href="index.html">London <span>Property Services</span></a><button class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button><nav id="main-nav"><a href="index.html">Home</a><a href="about.html">About Us</a><a href="services.html">Services</a><a class="active" href="contact.html">Contact</a></nav></header>
-<main><section class="page-hero"><p class="eyebrow">CONTACT</p><h1>Request a quote.</h1><p>Tell us a little about the work, the property and the location. We’ll use the details to understand your enquiry.</p></section>
-<section class="section contact-layout"><div><p class="eyebrow">YOUR ENQUIRY</p><h2>What do you need help with?</h2><p>Include as much detail as you can. Please do not include payment card details or other sensitive information.</p><div class="contact-note"><strong>London coverage</strong><p>Include your postcode so we can check whether we can cover the location.</p></div><div class="contact-note"><strong>Before work starts</strong><p>The scope, timing and quotation are agreed before work is scheduled.</p></div></div>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header">
+<a class="brand" href="index.html">London <span>Property Services</span></a>
+<button class="menu-toggle" aria-expanded="false" aria-controls="main-nav">Menu</button>
+<nav id="main-nav"><a href="index.html">Home</a><a href="about.html">About Us</a><a href="services.html">Services</a><a class="active" href="contact.html">Contact</a></nav>
+</header>
+<main>
+<section class="page-hero"><p class="eyebrow">CONTACT</p><h1>Request a quote.</h1><p>Tell us about the service you need, the property and your preferred timing. We’ll review your enquiry and get back to you.</p></section>
+<section class="section contact-layout">
+<div>
+<p class="eyebrow">YOUR ENQUIRY</p><h2>What do you need help with?</h2>
+<p>Share the details below so we can understand the work and assess the next steps.</p>
+<div class="contact-note"><strong>London coverage</strong><p>Enter the property postcode so we can check the location.</p></div>
+<div class="contact-note"><strong>Before work starts</strong><p>The scope, timing and quotation are agreed before any work is scheduled.</p></div>
+<div class="contact-note"><strong>Need to add more detail?</strong><p>Use the job description field to explain the work, access arrangements or any other relevant requirements.</p></div>
+</div>
 <div class="quote-form">
-<script src="https://js-eu1.hsforms.net/forms/embed/150048872.js" defer></script>
-<div class="hs-form-frame" data-region="eu1" data-form-id="deca9d4f-46b5-4f3c-9c9f-74ec3c34306f" data-portal-id="150048872"></div>
-</div></section></main>
-<footer><a class="brand footer-brand" href="index.html">London <span>Property Services</span></a><p>Cleaning and property support across London.</p><div class="footer-links"><a href="about.html">About</a><a href="services.html">Services</a><a href="contact.html">Contact</a></div><small>© <span id="year"></span> London Property Services. All rights reserved.</small></footer><script src="contact.js"></script></body></html>
+<form id="quote-form">
+<h2 class="form-heading">Your details</h2>
+<div class="form-grid">
+<div class="form-field"><label for="firstname">First name *</label><input id="firstname" name="firstname" autocomplete="given-name" required></div>
+<div class="form-field"><label for="lastname">Last name *</label><input id="lastname" name="lastname" autocomplete="family-name" required></div>
+<div class="form-field"><label for="email">Email address *</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+<div class="form-field"><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel"></div>
+<div class="form-field"><label for="postcode">Property postcode *</label><input id="postcode" name="postcode" autocomplete="postal-code" required></div>
+<div class="form-field"><label for="client-type">Customer type *</label><select id="client-type" name="clientType" required><option value="">Select one</option><option>Private customer</option><option>Business</option></select></div>
+<div class="form-field"><label for="service">Service required *</label><select id="service" name="service" required><option value="">Select a service</option><option>Cleaning</option><option>Deep cleaning</option><option>End of tenancy cleaning</option><option>Property maintenance</option><option>Painting and decorating</option><option>Gardening</option><option>Property clearance</option><option>Other</option></select></div>
+<div class="form-field"><label for="property-type">Property type</label><select id="property-type" name="propertyType"><option value="">Select one</option><option>House</option><option>Flat</option><option>Office</option><option>Shop</option><option>Other</option></select></div>
+<div class="form-field"><label for="property-size">Property size</label><input id="property-size" name="propertySize" placeholder="e.g. 2 bedrooms, 85 m²"></div>
+<div class="form-field"><label for="preferred-date">Preferred date</label><input id="preferred-date" name="preferredDate" type="date"></div>
+<div class="form-field"><label for="frequency">Service frequency</label><select id="frequency" name="frequency"><option value="">Select one</option><option>One-off</option><option>Recurring</option></select></div>
+<div class="form-field form-field-full"><label for="details">Job description *</label><textarea id="details" name="details" rows="6" placeholder="Describe the work required, approximate scope and any important details." required></textarea></div>
+</div>
+<p class="form-privacy">By submitting this form, you are asking London Property Services to contact you about this enquiry. Please do not include payment card details or sensitive personal information.</p>
+<button class="button form-submit" id="submit-button" type="submit">Send quote request</button>
+<p id="form-status" class="form-status" role="status" aria-live="polite"></p>
+</form>
+</div>
+</section>
+</main>
+<footer><a class="brand footer-brand" href="index.html">London <span>Property Services</span></a><p>Cleaning and property support across London.</p><div class="footer-links"><a href="about.html">About</a><a href="services.html">Services</a><a href="contact.html">Contact</a></div><small>© <span id="year"></span> London Property Services. All rights reserved.</small></footer>
+<script src="contact.js"></script>
+</body></html>
