@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://london-property-services.onrender.com/sitemap.xml
