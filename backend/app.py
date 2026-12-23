@@ -1,0 +1,181 @@
+from __future__ import annotations
+import asyncio, logging, os, re
+from datetime import date, datetime, timezone
+from typing import Any
+from urllib.parse import quote
+from uuid import uuid4
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, field_validator
+
+FORM_ID = "deca9d4f-46b5-4f3c-9c9f-74ec3c34306f"
+HUBSPOT_BASE = "https://api.hubapi.com"
+API_VERSION = "2026-09"
+DEAL_TO_CONTACT_ASSOCIATION = 3
+ALLOWED_ORIGIN = os.getenv("ALLOWED_ORIGIN", "https://london-property-services.onrender.com")
+MAX_VALUE_LENGTH = 8000
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger("lps-intake")
+app = FastAPI(title="London Property Services — HubSpot Intake", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=[ALLOWED_ORIGIN], allow_credentials=False,
+                   allow_methods=["POST", "OPTIONS", "GET"], allow_headers=["Content-Type"], max_age=600)
+# Single instance: serializes duplicate checks. HubSpot is the system of record; no local customer-data store.
+submission_lock = asyncio.Lock()
+
+class FieldValue(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    value: str | list[str] | None = None
+    @field_validator("value")
+    @classmethod
+    def limit_value(cls, value):
+        if isinstance(value, str) and len(value) > MAX_VALUE_LENGTH:
+            raise ValueError("Field value is too long")
+        if isinstance(value, list) and (len(value) > 100 or any(len(str(v)) > MAX_VALUE_LENGTH for v in value)):
+            raise ValueError("Field value is too long")
+        return value
+
+class Submission(BaseModel):
+    formId: str = Field(min_length=1, max_length=100)
+    conversionId: str = Field(min_length=8, max_length=100)
+    fields: list[FieldValue] = Field(min_length=1, max_length=80)
+
+def normalise_name(name: str) -> str:
+    return name.rsplit("/", 1)[-1].strip().lower().replace("-", "_")
+
+def clean_value(value) -> str:
+    if value is None: return ""
+    if isinstance(value, list): return ", ".join(str(x).strip() for x in value if str(x).strip())
+    return value.strip()
+
+def parse_fields(fields: list[FieldValue]) -> dict[str, str]:
+    result = {}
+    for item in fields:
+        key, value = normalise_name(item.name), clean_value(item.value)
+        if key and value: result[key] = value
+    return result
+
+def first(values: dict[str, str], *keys: str) -> str:
+    return next((values[k].strip() for k in keys if values.get(k, "").strip()), "")
+
+def service_category(raw: str) -> str:
+    value = raw.lower()
+    if any(x in value for x in ("clean", "pulizia", "deep", "tenancy")): return "pulizia"
+    if any(x in value for x in ("garden", "gardening", "verde")): return "gestione_del_verde"
+    if any(x in value for x in ("clearance", "waste", "rifiuti", "rubbish")): return "gestione_rifiuti"
+    if any(x in value for x in ("maintenance", "painting", "decorating", "repair", "manutenzione")): return "manutenzione"
+    if "integrated" in value or "multiple" in value: return "servizio_integrato"
+    return "altro"
+
+def service_frequency(raw: str) -> str | None:
+    value = raw.lower().replace("-", " ").strip()
+    if not value: return None
+    if any(x in value for x in ("one off", "once", "one time", "una tantum")): return "una_tantum"
+    if "daily" in value or "giornal" in value: return "giornaliera"
+    if "weekly" in value or "settiman" in value: return "settimanale"
+    if "monthly" in value or "mensil" in value: return "mensile"
+    if any(x in value for x in ("recurr", "regular", "custom", "personalizz")): return "personalizzata"
+    return None
+
+def to_hubspot_date(raw: str) -> str | None:
+    if not raw: return None
+    try:
+        d = date.fromisoformat(raw[:10])
+        return str(int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp() * 1000))
+    except ValueError: return None
+
+def build_deal_properties(values: dict[str, str], conversion_id: str) -> dict[str, str]:
+    service = first(values, "service_required", "service", "tipologia_di_intervento", "service_type")
+    frequency = first(values, "service_frequency", "frequency", "frequenza_del_servizio")
+    customer_type = first(values, "customer_type", "client_type")
+    property_type = first(values, "property_type", "tipo_immobile")
+    property_size = first(values, "property_size", "size", "dimensioni")
+    description = first(values, "job_description", "message", "description", "details")
+    postcode = first(values, "zip", "postcode", "postal_code")
+    preferred_date = first(values, "preferred_date", "data_preferita", "data_prevista_di_avvio_del_servizio")
+    first_name, last_name = first(values, "firstname", "first_name"), first(values, "lastname", "last_name")
+    deal_name = f"Website enquiry {conversion_id}"
+    lines = [
+        f"Website form conversion: {conversion_id}",
+        f"Customer: {' '.join(x for x in (first_name, last_name) if x)}",
+        f"Customer type: {customer_type or 'Not provided'}",
+        f"Service requested: {service or 'Not provided'}",
+        f"Property type: {property_type or 'Not provided'}",
+        f"Property size: {property_size or 'Not provided'}",
+        f"Postcode: {postcode or 'Not provided'}",
+        f"Preferred date: {preferred_date or 'Not provided'}",
+        f"Service frequency: {frequency or 'Not provided'}",
+        "Job description:", description or "Not provided"
+    ]
+    props = {"dealname": deal_name, "dealstage": "appointmentscheduled", "pipeline": "default",
+             "description": "\n".join(lines)[:MAX_VALUE_LENGTH]}
+    if service: props["tipologia_di_intervento"] = service_category(service)
+    mapped_frequency = service_frequency(frequency)
+    if mapped_frequency: props["frequenza_del_servizio"] = mapped_frequency
+    date_value = to_hubspot_date(preferred_date)
+    if date_value: props["data_prevista_di_avvio_del_servizio"] = date_value
+    return props
+
+async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    token = os.getenv("HUBSPOT_SERVICE_KEY", "").strip()
+    if not token: raise HTTPException(status_code=503, detail="CRM integration is not configured")
+    response = await client.request(method, f"{HUBSPOT_BASE}{path}",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, **kwargs)
+    if response.status_code >= 400:
+        logger.error("HubSpot API error status=%s path=%s", response.status_code, path)
+        if response.status_code == 404: raise HTTPException(status_code=404, detail="CRM record not found")
+        if response.status_code in (401, 403): raise HTTPException(status_code=502, detail="CRM authorization failed")
+        if response.status_code == 429: raise HTTPException(status_code=503, detail="CRM is temporarily rate limited")
+        raise HTTPException(status_code=502, detail="CRM could not save the enquiry")
+    if response.status_code == 204 or not response.content: return {}
+    return response.json()
+
+@app.get("/healthz")
+async def healthz(): return {"status": "ok", "service": "lps-hubspot-intake"}
+
+@app.get("/readyz")
+async def readyz():
+    if not os.getenv("HUBSPOT_SERVICE_KEY", "").strip():
+        raise HTTPException(status_code=503, detail="CRM integration is not configured")
+    return {"status": "ready"}
+
+@app.post("/api/hubspot/form-submission")
+async def receive_submission(payload: Submission, request: Request):
+    if request.headers.get("origin", "") != ALLOWED_ORIGIN:
+        raise HTTPException(status_code=403, detail="Origin not allowed")
+    if payload.formId != FORM_ID: raise HTTPException(status_code=404, detail="Unknown form")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", payload.conversionId):
+        raise HTTPException(status_code=422, detail="Invalid conversion identifier")
+    values = parse_fields(payload.fields)
+    email = first(values, "email").lower()
+    if not email or "@" not in email or len(email) > 254:
+        raise HTTPException(status_code=422, detail="A valid email address is required")
+    deal_props = build_deal_properties(values, payload.conversionId)
+    deal_name, request_id = deal_props["dealname"], str(uuid4())
+    async with submission_lock:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
+            # Native HubSpot V4 submission creates/updates the contact first. Read it; do not overwrite it here.
+            encoded_email = quote(email, safe="")
+            contact = None
+            for attempt in range(4):
+                try:
+                    contact = await hubspot_request(client, "GET",
+                        f"/crm/objects/{API_VERSION}/contacts/{encoded_email}",
+                        params={"idProperty": "email", "properties": "email,firstname,lastname"})
+                    break
+                except HTTPException as exc:
+                    if exc.status_code != 404 or attempt == 3: raise
+                    await asyncio.sleep(0.5 * (attempt + 1))
+            if not contact or not contact.get("id"):
+                raise HTTPException(status_code=503, detail="Contact is not yet available in CRM; retry required")
+            # Conversion ID is embedded in dealname; serialized search-before-create makes retries idempotent per instance.
+            existing = await hubspot_request(client, "POST", f"/crm/objects/{API_VERSION}/0-3/search",
+                json={"filterGroups": [{"filters": [{"propertyName": "dealname", "operator": "EQ", "value": deal_name}]}],
+                      "properties": ["dealname"], "limit": 1})
+            if existing.get("total", 0) > 0:
+                return {"status": "ok", "duplicate": True, "requestId": request_id}
+            created = await hubspot_request(client, "POST", f"/crm/objects/{API_VERSION}/0-3",
+                json={"properties": deal_props, "associations": [{"to": {"id": str(contact["id"])},
+                    "types": [{"associationCategory": "HUBSPOT_DEFINED", "associationTypeId": DEAL_TO_CONTACT_ASSOCIATION}]}]})
+            logger.info("Enquiry recorded request_id=%s deal_id=%s", request_id, created.get("id", "unknown"))
+            return {"status": "ok", "duplicate": False, "requestId": request_id}
