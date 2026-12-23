@@ -1,21 +1,25 @@
 # London Property Services — Render static site
 
-Four-page static website prepared for the agreed Wix-to-Render migration.
+Four-page static website migrated from Wix to Render.
 
-Files:
-- index.html — Home, How It Works and FAQs
-- about.html — About Us
-- services.html — Services
-- contact.html — quote enquiry form
-- styles.css
-- contact.js
+## Pages and assets
+- `index.html` — Home, How It Works and FAQs
+- `about.html` — About Us
+- `services.html` — Services
+- `contact.html` — Quote enquiry form
+- `styles.css` — Site styling
+- `contact.js` — Shared navigation and footer-year behaviour
 
-Important verification note:
-The contact form currently validates the required fields and prepares an email draft using `mailto:`. It does not transmit or store submissions. A real hosted form endpoint/business inbox must be configured before advertising it as a working submission form.
+## Contact form
+The Contact page currently embeds a HubSpot form using the HubSpot EU1 embed script and portal/form identifiers in `contact.html`.
 
-Deployment:
-Create a Render Static Site connected to the Git repository containing these files.
-Build command: (leave empty if allowed; otherwise `echo "Static site"`)
-Publish directory: `.`
+The older `mailto:` form handler is no longer the active Contact page form. The embedded form's live submission, HubSpot contact creation, notification routing and consent settings must be tested in the browser and in the connected HubSpot account before the form is described as fully verified.
 
-The original Wix site should remain untouched as the backup.
+## Deployment
+- Hosting: Render Static Site
+- Repository: `versus09/London-Property-Services-`
+- Branch: `main`
+- Publish directory: `.`
+- Build command: none
+
+The original Wix site should remain untouched as a backup.
