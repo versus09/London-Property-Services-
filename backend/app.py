@@ -254,13 +254,16 @@ async def receive_submission(payload: Submission, request: Request):
                 f"/crm/objects/{API_VERSION}/0-3/batch/upsert",
                 json={"inputs": [{"id": payload.conversionId, "idProperty": id_property,
                                   "properties": deal_props}]})
+            if upserted.get("status") != "COMPLETE":
+                logger.error("HubSpot Deal upsert did not complete request_id=%s", request_id)
+                raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
             results = upserted.get("results") or []
-            if len(results) != 1 or not results[0].get("id"):
-                logger.error("HubSpot Deal upsert returned no usable record request_id=%s", request_id)
+            if len(results) != 1 or not results[0].get("id") or "new" not in results[0]:
+                logger.error("HubSpot Deal upsert returned no usable result request_id=%s", request_id)
                 raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
             deal_id = str(results[0]["id"])
             # Association is a separate idempotent PUT; if it fails, a retry upserts the same Deal then retries linking.
             await hubspot_request(client, "PUT",
                 f"/crm/objects/{API_VERSION}/deals/{deal_id}/associations/default/contacts/{contact['id']}")
             logger.info("Enquiry recorded request_id=%s deal_id=%s", request_id, deal_id)
-            return {"status": "ok", "duplicate": bool(results[0].get("updatedAt")), "requestId": request_id}
+            return {"status": "ok", "duplicate": results[0]["new"] is False, "requestId": request_id}
