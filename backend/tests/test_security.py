@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi import HTTPException
 from app import Submission, FieldValue, verify_turnstile, enforce_rate_limit, rate_limit_buckets
 
@@ -27,7 +27,7 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         "TURNSTILE_ACTION": "lps_enquiry",
     }, clear=True)
     async def test_turnstile_rejects_invalid_hostname(self):
-        response = AsyncMock()
+        response = MagicMock()
         response.json.return_value = {
             "success": True,
             "hostname": "attacker.example",
@@ -35,7 +35,8 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         }
         response.raise_for_status = lambda: None
         client = AsyncMock()
-        client.__aenter__.return_value.post.return_value = response
+        client.__aenter__.return_value = client
+        client.post = AsyncMock(return_value=response)
         with patch("app.httpx.AsyncClient", return_value=client):
             with self.assertRaises(HTTPException) as caught:
                 await verify_turnstile("dummy-token")
