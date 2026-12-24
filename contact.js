@@ -121,13 +121,17 @@ window.addEventListener("hs-form-event:on-submission:success", async (event) => 
     if (!response.ok) {
       forwardedConversions.delete(conversionId);
       console.error("The enquiry was accepted by HubSpot, but the CRM follow-up could not be recorded.");
-    } else {
-      window.turnstile.reset(widgetId);
     }
   } catch (_) {
     // Allow a later retry if token acquisition or the backend request failed.
     if (conversionId) forwardedConversions.delete(conversionId);
     // Do not expose visitor data or interfere with HubSpot's successful submission.
+  } finally {
+    // Turnstile tokens are single-use. Reset after every attempt so a retry
+    // obtains a fresh token even if Siteverify consumed the previous one.
+    if (widgetId !== undefined && window.turnstile) {
+      window.turnstile.reset(widgetId);
+    }
   }
 });
 
