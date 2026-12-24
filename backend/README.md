@@ -10,10 +10,12 @@ Receives the successful-submission event from the existing HubSpot Forms V4 embe
 - Health check: `/healthz`
 - Required secret: `HUBSPOT_SERVICE_KEY` (set only in Render Environment; never commit it or expose it in browser code)
 - Optional: `ALLOWED_ORIGIN` (defaults to the production static-site origin)
+- Required for intake: `TURNSTILE_SITE_KEY` (public widget key) and `TURNSTILE_SECRET_KEY` (private Siteverify secret; never expose in browser code)
+- Optional: `TURNSTILE_EXPECTED_HOSTNAME` (defaults to `london-property-services.onrender.com`) and `TURNSTILE_ACTION` (defaults to `lps_enquiry`)
 
 ## Endpoints
 - `GET /healthz`: process health.
-- `GET /readyz`: verifies that the server secret is configured.
+- `GET /readyz`: verifies HubSpot and Turnstile configuration is present.
 - `POST /api/hubspot/form-submission`: receives the form GUID, conversion ID and V4 field values.
 
 ## Data handling
@@ -22,7 +24,10 @@ HubSpot is the system of record. This service does not persist customer data on 
 The conversion ID is included in the Deal name and checked before creation. Requests are serialized within the single service instance to make retries idempotent. Do not scale to multiple instances without moving this lock to a shared store or adding a unique HubSpot property.
 
 ## Security
-- Exact production origin is enforced by CORS and by the endpoint.
+- Exact production origin is enforced by CORS and by the endpoint (additional browser-origin check, not authentication).
+- A valid Cloudflare Turnstile token is mandatory and verified server-side; success, hostname and action must match.
+- Intake requests require a Content-Length header and are limited to 64 KiB.
+- Intake requests are limited to 10 per client address per 60 seconds in this single process.
 - Only the configured HubSpot form GUID is accepted.
 - The Service Key is read from the server environment, never returned or logged.
 - Request bodies and HubSpot error bodies are not logged.
