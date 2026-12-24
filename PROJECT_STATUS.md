@@ -265,3 +265,16 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
   - `frequenza_del_servizio`: una_tantum, giornaliera, settimanale, mensile, personalizzata.
 - `data_prevista_di_avvio_del_servizio` è di tipo date; il backend converte la data ISO in millisecondi Unix, coerente con il formato API HubSpot per date.
 - Questo controllo valida le definizioni delle proprietà, non prova che la Service Key Render possa leggerle/scriverle né che una submission completa crei correttamente il Deal.
+
+
+## 15. CI failure diagnostic and syntax correction — 24 dicembre 2026
+
+- Dopo i due commit di retry è stata controllata la run GitHub Actions PR #1: run `51675565450`, workflow `Backend security tests`, run #20, conclusione FAILURE.
+- Job `backend-tests`: installazione dipendenze completata; step `node --check contact.js` fallito; i test backend sono stati saltati perché il job si è interrotto prima.
+- Log preciso: `contact.js:27`, `SyntaxError: Unexpected token ')'`. La causa era una parentesi di chiusura duplicata introdotta nella modifica che azzera la Promise di caricamento Turnstile in caso di errore.
+- Correzione applicata esclusivamente su `security/hubspot-intake-hardening`: rimossa la chiusura duplicata.
+- Commit correttivo: `3c8e8a72f98c71626808201ef70571360da4efed`.
+- Il file aggiornato è stato riletto da GitHub; la funzione `loadTurnstileScript` ora ha una sola chiusura della catena Promise e conserva il reset della Promise rifiutata.
+- Verifica CI del commit correttivo: al momento della consultazione non risultavano ancora run associate al nuovo SHA, quindi la correzione sintattica è verificata per ispezione del sorgente, ma non ancora confermata da una nuova esecuzione Node/CI.
+- Stato Render env ricontrollato: il backend live espone soltanto la chiave `HUBSPOT_SERVICE_KEY`; `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` non risultano presenti. Il backend live è ancora sul branch `integration/hubspot-intake`; il codice Turnstile del branch hardening non è attivo sul servizio live.
+- La run fallita è stata solo diagnosticata; nessun deploy, merge o modifica di variabili Render è stato effettuato.
