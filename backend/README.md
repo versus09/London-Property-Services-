@@ -24,7 +24,7 @@ HubSpot is the system of record. This service does not persist customer data on 
 
 The conversion ID is stored in the unique Deal property `lps_conversion_id`. The backend uses HubSpot's batch upsert endpoint to create or update exactly the Deal identified by that unique value, then applies the default Deal-to-Contact association with a PUT request. If association fails, a retry upserts the same Deal and retries the association. HubSpot's unique property is the cross-instance duplicate guard; the in-process lock remains useful to serialize contact lookup and local work but is not the uniqueness guarantee.
 
-The Turnstile check occurs after HubSpot Forms V4 emits its successful-submission event. It protects the backend endpoint and Deal creation, but does not prevent HubSpot from creating/updating the Contact first. Enable HubSpot's native spam protection separately in the form settings before public rollout.
+The Turnstile check occurs after HubSpot Forms V4 emits its successful-submission event. It protects the backend endpoint and Deal creation, but does not prevent HubSpot from creating/updating the Contact first. Enable HubSpot's native spam protection separately in the form settings before public rollout. The browser listener serializes the entire Turnstile-token/backend-forwarding/reset transaction to prevent concurrent submissions from sharing or resetting the same widget while another token is in use.
 
 ## Security
 - Exact production origin is enforced by CORS and by the endpoint (additional browser-origin check, not authentication).
