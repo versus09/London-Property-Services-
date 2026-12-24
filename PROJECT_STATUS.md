@@ -409,3 +409,11 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Fonti API HubSpot verificate: batch upsert 2026-09 con status=COMPLETE, campo risultato new; associazione default via PUT /crm/objects/2026-09/{fromObjectType}/{fromObjectId}/associations/default/{toObjectType}/{toObjectId}. La forma usata dal codice coincide con la documentazione.
 - Rate limiting Render: Render dichiara che il servizio vede il proxy IP e consiglia XFF; Cloudflare dichiara che XFF può includere elementi preesistenti forniti dal client e raccomanda CF-Connecting-IP, ma prima di fidarsi di questi header per rate limiting richiede autenticazione del collegamento origin. Non è stata trovata una configurazione mTLS/Authenticated Origin Pull dedicata disponibile sul servizio attuale. Il problema rimane aperto, non correggere con fiducia cieca in header.
 - Nessuna modifica a HubSpot live, Render live, merge o deploy. PR resta draft.
+
+
+### Esito CI #78 — 24 dicembre 2026
+
+- GitHub Actions #78, ID 51677641783, commit 467a4330d21f9a0c93018e4a318d14a4447341c8: completed / success.
+- Step "Check browser JavaScript syntax" e "Run backend unit tests": entrambi success.
+- Log backend: 21 test eseguiti, OK. Il run include i test di retry associazione, HubSpot transport failure, JSON HubSpot non valido e JSON Turnstile non-object.
+- Il controllo CI certifica sintassi JS e test backend, non l'esecuzione reale del widget in un browser né una chiamata API reale a HubSpot.
