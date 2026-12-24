@@ -104,21 +104,16 @@ function getTurnstileToken() {
   return requestTurnstileToken();
 }
 
-async function forwardSuccessfulSubmission(event) {
-  let conversionId;
+async function forwardSuccessfulSubmission(form, conversionId, fieldsPromise) {
   let shouldResetTurnstile = false;
   try {
-    const form = window.HubSpotFormsV4?.getFormFromEvent(event);
-    if (!form || form.getFormId() !== targetFormId) return;
-
-    conversionId = form.getConversionId();
-    if (!conversionId || forwardedConversions.has(conversionId)) return;
+    if (!form || !conversionId || forwardedConversions.has(conversionId)) return;
     // Reserve the conversion while its asynchronous forwarding is in progress.
     forwardedConversions.add(conversionId);
     shouldResetTurnstile = true;
 
     const [fields, turnstileToken] = await Promise.all([
-      form.getFormFieldValues(),
+      fieldsPromise,
       getTurnstileToken()
     ]);
     const response = await fetch(`${intakeBase}/api/hubspot/form-submission`, {
@@ -148,9 +143,25 @@ async function forwardSuccessfulSubmission(event) {
 }
 
 window.addEventListener("hs-form-event:on-submission:success", (event) => {
-  // Serialize the complete Turnstile + backend transaction, not only token
-  // acquisition. This prevents a later reset from invalidating another token.
-  const task = submissionQueue.then(() => forwardSuccessfulSubmission(event));
+  // HubSpot's event object may be transient: resolve the form, conversion ID and
+  // start reading its fields synchronously while the event is being dispatched.
+  let form;
+  let conversionId;
+  let fieldsPromise;
+  try {
+    form = window.HubSpotFormsV4?.getFormFromEvent(event);
+    if (!form || form.getFormId() !== targetFormId) return;
+    conversionId = form.getConversionId();
+    if (!conversionId) return;
+    fieldsPromise = Promise.resolve(form.getFormFieldValues());
+  } catch (_) {
+    return;
+  }
+
+  // Serialize the complete Turnstile + backend transaction, but retain the
+  // already-started field read so it does not depend on a later event lookup.
+  const task = submissionQueue.then(() =>
+    forwardSuccessfulSubmission(form, conversionId, fieldsPromise));
   submissionQueue = task.catch(() => {});
 });
 
