@@ -398,3 +398,14 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - CI #70 (ID `51677526329`) success su commit precedente al gruppo di test più recente; 16 test OK. Il commit più recente dei test `2f0623963f57c6c13eccd9ea92753f53fa5443f2` non aveva ancora un run associato al momento dell'ultimo controllo. Non dichiarare i nuovi test come CI-pass finché non si controlla il run relativo.
 - Render: la documentazione ufficiale raccomanda `X-Forwarded-For`, ma Cloudflare documenta che XFF può includere valori forniti dal client; Cloudflare raccomanda CF-Connecting-IP e autenticazione del collegamento origin. Il servizio Render usa un origin pubblico e non è stata verificata una modalità di autenticazione origin dedicata per questo servizio. Non applicare XFF o CF-Connecting-IP al rate limit come fonte attendibile finché non è risolta l'autenticazione dell'origine. Nessuna modifica live.
 - Nessun cambiamento HubSpot/Render live, nessun merge/deploy.
+
+
+## 26. Final regression pass — 24 dicembre 2026
+
+- Individuato e corretto un errore introdotto durante la serializzazione completa: il refactor aveva rimosso il wrapper getTurnstileToken() ma il listener continuava a richiamarlo. Ripristinato il wrapper come delega a requestTurnstileToken(). Commit 467a4330d21f9a0c93018e4a318d14a4447341c8.
+- Aggiornato README per descrivere la serializzazione dell'intera transazione browser (token, backend, reset). Commit f87a47043b7ae6059fd665ea003197b57e3e84de.
+- CI #73 (ID 51677584777) per commit 2f0623963f57c6c13eccd9ea92753f53fa5443f2: success; suite include i test aggiunti per associazione retry, HubSpot transport failure, JSON non valido e risposta Turnstile non-object. Il conteggio preciso va ricavato dal log completo prima di riportarlo. Questo run precede il ripristino del wrapper JS.
+- CI #78 (ID 51677641783) per commit 467a4330d21f9a0c93018e4a318d14a4447341c8, evento pull_request: in progress all'ultimo controllo. Deve essere ricontrollata prima di certificare il controllo sintassi del JS aggiornato.
+- Fonti API HubSpot verificate: batch upsert 2026-09 con status=COMPLETE, campo risultato new; associazione default via PUT /crm/objects/2026-09/{fromObjectType}/{fromObjectId}/associations/default/{toObjectType}/{toObjectId}. La forma usata dal codice coincide con la documentazione.
+- Rate limiting Render: Render dichiara che il servizio vede il proxy IP e consiglia XFF; Cloudflare dichiara che XFF può includere elementi preesistenti forniti dal client e raccomanda CF-Connecting-IP, ma prima di fidarsi di questi header per rate limiting richiede autenticazione del collegamento origin. Non è stata trovata una configurazione mTLS/Authenticated Origin Pull dedicata disponibile sul servizio attuale. Il problema rimane aperto, non correggere con fiducia cieca in header.
+- Nessuna modifica a HubSpot live, Render live, merge o deploy. PR resta draft.
