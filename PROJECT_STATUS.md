@@ -239,3 +239,16 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Tutte le verifiche sopra sono read-only. Nessun file di codice, servizio Render, modulo HubSpot o configurazione live è stato modificato in questa verifica.
 - Non eseguire merge, cambiare branch del sito pubblico o deployare la preview in produzione senza autorizzazione esplicita.
 - Prossima sequenza tecnica: verificare la risposta reale del backend a una chiamata di test controllata senza creare record CRM; aggiungere/validare un controllo di autenticazione effettiva della Service Key in un percorso diagnostico sicuro, se necessario; correggere e testare l'inoltro V4 sul preview; soltanto dopo, preparare un piano di promozione del frontend e del backend.
+
+
+## 13. Correzione retry frontend — 24 dicembre 2026
+
+- Nel branch isolato `security/hubspot-intake-hardening` è stata corretta la gestione del retry dopo errore di inoltro della submission.
+- Prima correzione: il listener rimuove `conversionId` da `forwardedConversions` anche quando il recupero del token Turnstile o la richiesta backend generano un'eccezione. In questo modo la conversione non resta bloccata nel Set.
+- Seconda correzione: se il caricamento dello script Turnstile o il recupero di `/security-config` falliscono, le rispettive Promise condivise vengono azzerate; un tentativo successivo può quindi riprovare invece di riutilizzare una Promise già rejected.
+- Commit 1: `4c998940270aa3eaa4041d8ee00394f584bad026` — `fix: allow retry after intake forwarding failures`.
+- Commit 2: `b6721f980a5257ce22768d2330980d837903528e` — `fix: reset failed Turnstile setup promises for retries`.
+- La versione aggiornata è stata riletta da GitHub e le due modifiche risultano presenti.
+- La ricerca di workflow associati al commit ha restituito zero run; non si dichiara quindi un test CI eseguito per questi commit.
+- Tentativo di individuare file test/workflow nei percorsi standard `.github/workflows/ci.yml`, `.github/workflows/ci.yaml`, `.github/workflows/tests.yaml`, `tests/test_app.py`, `test_app.py` e `requirements.txt` nel branch tecnico: nessun file trovato in quei percorsi. Questo non esclude percorsi diversi.
+- Nessun deploy o merge eseguito. Le correzioni sono esclusivamente nel branch tecnico e non sono live.
