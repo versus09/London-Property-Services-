@@ -8,6 +8,7 @@ let turnstileConfigPromise;
 let turnstileScriptPromise;
 let widgetId;
 let activeTokenHandlers;
+let turnstileTokenQueue = Promise.resolve();
 
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
@@ -28,7 +29,7 @@ function loadTurnstileScript() {
   return turnstileScriptPromise;
 }
 
-async function getTurnstileToken() {
+async function requestTurnstileToken() {
   if (!turnstileConfigPromise) {
     turnstileConfigPromise = fetch(`${intakeBase}/security-config`, { method: "GET" })
       .then((response) => {
@@ -98,6 +99,15 @@ async function getTurnstileToken() {
   });
 }
 
+
+function getTurnstileToken() {
+  // Turnstile exposes one widget callback at a time. Serialize executions so
+  // concurrent HubSpot success events cannot overwrite the active resolver.
+  const tokenPromise = turnstileTokenQueue.then(() => requestTurnstileToken());
+  turnstileTokenQueue = tokenPromise.catch(() => {});
+  return tokenPromise;
+}
+
 window.addEventListener("hs-form-event:on-submission:success", async (event) => {
   let conversionId;
   let shouldResetTurnstile = false;
@@ -132,7 +142,11 @@ window.addEventListener("hs-form-event:on-submission:success", async (event) => 
     // Turnstile tokens are single-use. Reset after every attempt so a retry
     // obtains a fresh token even if Siteverify consumed the previous one.
     if (shouldResetTurnstile && widgetId !== undefined && window.turnstile) {
-      window.turnstile.reset(widgetId);
+      try {
+        window.turnstile.reset(widgetId);
+      } catch (error) {
+        console.error("Turnstile widget could not be reset.");
+      }
     }
   }
 });
