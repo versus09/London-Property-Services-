@@ -252,3 +252,16 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - La ricerca di workflow associati al commit ha restituito zero run; non si dichiara quindi un test CI eseguito per questi commit.
 - Tentativo di individuare file test/workflow nei percorsi standard `.github/workflows/ci.yml`, `.github/workflows/ci.yaml`, `.github/workflows/tests.yaml`, `tests/test_app.py`, `test_app.py` e `requirements.txt` nel branch tecnico: nessun file trovato in quei percorsi. Questo non esclude percorsi diversi.
 - Nessun deploy o merge eseguito. Le correzioni sono esclusivamente nel branch tecnico e non sono live.
+
+
+## 14. Verifica proprietà HubSpot usate dal backend — 24 dicembre 2026
+
+- Lettura definizioni proprietà Deal eseguita tramite connettore HubSpot, senza modificare record.
+- Tutte le proprietà usate dal backend e richieste nella verifica esistono: `dealname`, `dealstage`, `pipeline`, `description`, `tipologia_di_intervento`, `frequenza_del_servizio`, `data_prevista_di_avvio_del_servizio`. Risultato `propertiesNotFound=[]`.
+- Le opzioni enum verificate corrispondono ai valori emessi dal backend:
+  - `dealstage=appointmentscheduled` è un'opzione valida;
+  - `pipeline=default` è valida;
+  - `tipologia_di_intervento`: pulizia, manutenzione, gestione_del_verde, gestione_rifiuti, servizio_integrato, altro;
+  - `frequenza_del_servizio`: una_tantum, giornaliera, settimanale, mensile, personalizzata.
+- `data_prevista_di_avvio_del_servizio` è di tipo date; il backend converte la data ISO in millisecondi Unix, coerente con il formato API HubSpot per date.
+- Questo controllo valida le definizioni delle proprietà, non prova che la Service Key Render possa leggerle/scriverle né che una submission completa crei correttamente il Deal.
