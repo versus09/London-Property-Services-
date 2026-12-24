@@ -652,3 +652,12 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - Fonti: https://hubspot.mintlify.io/docs/api-reference/latest/error-handling ; https://developers.hubspot.com/changelog/crm-api-write-validation-enforcement
 - I test sono aggiunti ma non ancora eseguiti in CI su questo commit.
 - Nessuna modifica a `contact.js`/UX, nessuna scrittura HubSpot, nessuna modifica Render, nessun merge o deploy.
+
+## 35. Diagnosi CI #123 e correzione fixture test — 24 dicembre 2026
+
+- PR workflow #123 (run ID `51679813888`) ha fallito durante i 28 unit test Python; sintassi JS e test listener Node erano passati.
+- Log del job ha isolato un singolo test fallito: `test_hubspot_validation_error_is_actionable_and_sanitized`, con atteso 422 ma ottenuto 502.
+- Causa verificata: il mock `MagicMock` non aveva configurato `response.json()`; la nuova logica legge intenzionalmente la categoria JSON, quindi il mock restituiva un valore non-dict e il codice correttamente applicava il fallback 502. Era un difetto del test, non una regressione nel parser.
+- Corretto il mock per restituire esplicitamente `category=VALIDATION_ERROR` e aggiornata l'asserzione al messaggio generico effettivo. Commit test: `a005bdd22ff8973ff74333c6cd7ee3025925f44d`.
+- La CI deve essere rieseguita sul nuovo HEAD; fino all'esito non si dichiara superata la correzione.
+- Nessuna modifica live, nessuna scrittura HubSpot, nessun merge o deploy.
