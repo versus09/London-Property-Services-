@@ -440,3 +440,33 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Run push #94, ID `51678122666`, era ancora in corso nell'ultimo controllo; la run PR #95 sullo stesso commit è completata con successo e costituisce la prova CI rilevante per la PR.
 - Il test Node copre la cattura sincrona dei dati evento; non è un test end-to-end del browser, non simula la UI HubSpot reale e non verifica una chiamata API live.
 - PR #1 resta draft e non merged. Render resta sul branch di produzione `integration/hubspot-intake`; variabili Turnstile non presenti. Nessuna modifica live.
+
+
+## 28. Rate limit — revisione e correzione tecnica sul branch — 24 dicembre 2026
+
+### Problemi precedenti confermati
+- Il codice precedente usava `request.client.host`. Su Render l'applicazione vede normalmente l'IP del proxy/load balancer, non il visitatore; il limite poteva quindi diventare condiviso tra visitatori diversi.
+- Le chiavi dei bucket non venivano eliminate globalmente quando le rispettive finestre scadevano: il dizionario poteva crescere nel tempo con indirizzi distinti.
+- L'intestazione `X-Forwarded-For` non è stata adottata perché può contenere valori dichiarati dal client e aggiunti da proxy intermedi; non viene considerata attendibile dal codice.
+
+### Modifica implementata solo su branch tecnico
+- Commit codice: `7c59e3663072599d2cd8b1987e892c0c1a7c02bc`.
+- Commit test: `a9d3960d2e276ad116f6de7e8a6ecf1b98bcddec`.
+- Commit documentazione: `c1612962a88c6a56b74b0521d09d7fda4c5b8556`.
+- La funzione `get_rate_limit_client_ip` legge `CF-Connecting-IP`, normalizza l'indirizzo con `ipaddress.ip_address` e rifiuta intestazioni mancanti/malformate con HTTP 503. `X-Forwarded-For` è ignorato.
+- I bucket sono ora in `OrderedDict`, con pulizia periodica delle finestre scadute ogni 60 secondi e limite massimo di 4.096 chiavi; al raggiungimento del limite viene espulso il bucket meno recentemente usato.
+- Soglia invariata: 10 richieste per indirizzo in 60 secondi.
+- Il limite di 4.096 chiavi garantisce un tetto alla memoria, ma l'espulsione LRU rende il rate limit una protezione best-effort contro abuso, non una quota rigida contro attacchi con IP rotanti. Turnstile rimane un controllo separato obbligatorio.
+- README aggiornato con il presupposto di fiducia: il codice dipende dal percorso di ingresso gestito da Render/Cloudflare. Se viene introdotto un percorso diretto, un proxy personalizzato o un Worker, l'intestazione IP non deve essere considerata attendibile senza autenticare quel percorso.
+
+### Test e verifica
+- PR CI run #100, ID `51678676841`: completata con successo sul commit di codice/test `a9d3960...`; job `backend-tests` success, inclusi sintassi JavaScript, regression test browser e unit test backend.
+- Il run push #101, ID `51678728798`, sul commit documentale `c161296...` era in coda al momento dell'aggiornamento; ricontrollare la conclusione.
+- I nuovi test coprono: 11ª richiesta rifiutata, ignorare XFF falsificato, errore fail-closed su IP mancante/malformato, pulizia dei bucket scaduti e limite massimo di bucket.
+- Non è stato eseguito un test end-to-end del valore effettivo di `CF-Connecting-IP` attraverso il servizio Render live. Quindi il comportamento in CI è verificato, ma la presenza/affidabilità dell'header sul servizio reale resta da confermare prima del rollout.
+- Nessuna modifica a Render live, nessuna modifica HubSpot, nessun merge e nessun deploy.
+
+### Riferimenti documentali consultati
+- Render: articolo ufficiale sulla protezione DDoS e rate limiting, che dichiara il passaggio del traffico dei web service attraverso Cloudflare/Load Balancer e raccomanda di usare l'IP inoltrato: https://render.com/articles/how-render-handles-ddos-attacks
+- Cloudflare: documentazione degli header HTTP, che descrive `CF-Connecting-IP` e avverte di autenticare il percorso Cloudflare-origin prima di usare header IP per decisioni di sicurezza: https://developers.cloudflare.com/fundamentals/reference/http-headers/
+- MDN: guida alla sicurezza e selezione degli IP in `X-Forwarded-For`: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For
