@@ -359,3 +359,15 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - GitHub Actions #47, ID `51676705455`, commit `37a99e6f59c11c247479959d3ec3c0949c20230b`: **completed / success**.
 - Controllo sintassi JavaScript e suite backend completati con successo. Questo certifica che la modifica di serializzazione delle richieste Turnstile e la protezione del reset non introducono errori sintattici o regressioni nei test backend esistenti.
 - Nota di copertura: la pipeline esegue `node --check contact.js`, non un test browser automatizzato del comportamento concorrente Turnstile. Il fix è quindi verificato sintatticamente e tramite revisione del codice, non ancora con simulazione end-to-end del browser.
+
+
+## 22. HubSpot unique Deal identifier — API semantics verified — 24 dicembre 2026
+
+- Consultate le pagine ufficiali HubSpot Properties API e Using Object APIs.
+- Confermato: una proprietà custom CRM può essere creata con `hasUniqueValue: true`; HubSpot consente fino a 10 proprietà identificative univoche per oggetto. Una volta impostata, la caratteristica `hasUniqueValue` non può essere cambiata (documentazione SDK/API).
+- Confermato: un Deal può essere letto direttamente tramite il valore della proprietà univoca, usando l'endpoint object GET con `idProperty=<property_name>`. Questo evita di usare la Search API come fonte di verità per il retry, dato che HubSpot avverte che i record appena creati possono impiegare alcuni momenti a comparire nella ricerca.
+- Confermato: HubSpot documenta anche un endpoint batch upsert per proprietà identificative univoche; la pagina consultata descrive l'upsert per batch e gli esempi si concentrano sulle properties. Non si assume ancora che il flusso supporti le associazioni necessarie del Deal senza ulteriore verifica.
+- Non verificato dalla documentazione consultata: codice HTTP e payload esatti restituiti quando una creazione standard di Deal viola il vincolo di unicità. Non implementare una gestione che presuma soltanto HTTP 409.
+- Disegno raccomandato da testare: creare Deal includendo `lps_conversion_id` in una proprietà custom univoca; in caso di esito ambiguo o errore di creazione, tentare GET diretto per quell'identificatore e trattare come duplicato soltanto se il Deal viene effettivamente recuperato. Se GET restituisce 404, propagare un errore retryable senza dichiarare il salvataggio riuscito. Verificare anche associazione al Contact e retry dopo errore di associazione.
+- Proprietà non esistente nel portale al controllo read-only; nessuna creazione effettuata. La definizione della proprietà deve essere approvata ed eseguita in HubSpot prima di abilitare questa logica sul servizio. Nome suggerito: `lps_conversion_id`; tipo string/text; valore univoco.
+- Nessuna modifica a HubSpot, Render live, merge o deploy in questa fase.
