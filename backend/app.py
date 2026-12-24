@@ -161,6 +161,24 @@ def build_deal_properties(values: dict[str, str], conversion_id: str) -> dict[st
     if date_value: props["data_prevista_di_avvio_del_servizio"] = date_value
     return props
 
+async def upsert_deal_and_associate(client: httpx.AsyncClient, deal_props: dict[str, str],
+                                   conversion_id: str, id_property: str, contact_id: str) -> tuple[str, bool]:
+    # HubSpot's unique-property upsert is the atomic create-or-update primitive.
+    upserted = await hubspot_request(client, "POST",
+        f"/crm/objects/{API_VERSION}/0-3/batch/upsert",
+        json={"inputs": [{"id": conversion_id, "idProperty": id_property, "properties": deal_props}]})
+    if upserted.get("status") != "COMPLETE":
+        raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
+    results = upserted.get("results") or []
+    if len(results) != 1 or not results[0].get("id") or not isinstance(results[0].get("new"), bool):
+        raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
+    deal_id = str(results[0]["id"])
+    # If linking fails, retrying upsert returns the same Deal and retries this association.
+    await hubspot_request(client, "PUT",
+        f"/crm/objects/{API_VERSION}/deals/{deal_id}/associations/default/contacts/{contact_id}")
+    return deal_id, results[0]["new"]
+
+
 async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
     token = os.getenv("HUBSPOT_SERVICE_KEY", "").strip()
     if not token: raise HTTPException(status_code=503, detail="CRM integration is not configured")
@@ -248,22 +266,7 @@ async def receive_submission(payload: Submission, request: Request):
                     await asyncio.sleep(0.5 * (attempt + 1))
             if not contact or not contact.get("id"):
                 raise HTTPException(status_code=503, detail="Contact is not yet available in CRM; retry required")
-            # HubSpot's unique-property upsert is the atomic create-or-update primitive.
-            # It remains safe across multiple app instances and retries after ambiguous responses.
-            upserted = await hubspot_request(client, "POST",
-                f"/crm/objects/{API_VERSION}/0-3/batch/upsert",
-                json={"inputs": [{"id": payload.conversionId, "idProperty": id_property,
-                                  "properties": deal_props}]})
-            if upserted.get("status") != "COMPLETE":
-                logger.error("HubSpot Deal upsert did not complete request_id=%s", request_id)
-                raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
-            results = upserted.get("results") or []
-            if len(results) != 1 or not results[0].get("id") or "new" not in results[0]:
-                logger.error("HubSpot Deal upsert returned no usable result request_id=%s", request_id)
-                raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
-            deal_id = str(results[0]["id"])
-            # Association is a separate idempotent PUT; if it fails, a retry upserts the same Deal then retries linking.
-            await hubspot_request(client, "PUT",
-                f"/crm/objects/{API_VERSION}/deals/{deal_id}/associations/default/contacts/{contact['id']}")
+            deal_id, created_new = await upsert_deal_and_associate(
+                client, deal_props, payload.conversionId, id_property, str(contact["id"]))
             logger.info("Enquiry recorded request_id=%s deal_id=%s", request_id, deal_id)
-            return {"status": "ok", "duplicate": results[0]["new"] is False, "requestId": request_id}
+            return {"status": "ok", "duplicate": not created_new, "requestId": request_id}
