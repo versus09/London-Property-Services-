@@ -201,6 +201,42 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status_code, 503)
         request.assert_awaited_once()
 
+    @patch.dict("os.environ", {"HUBSPOT_SERVICE_KEY": "test-key"}, clear=True)
+    async def test_hubspot_transport_failure_is_retryable(self):
+        import httpx
+        from app import hubspot_request
+        client = AsyncMock()
+        client.request.side_effect = httpx.ConnectError("network unavailable")
+        with self.assertRaises(HTTPException) as caught:
+            await hubspot_request(client, "POST", "/crm/test")
+        self.assertEqual(caught.exception.status_code, 503)
+
+    @patch.dict("os.environ", {"HUBSPOT_SERVICE_KEY": "test-key"}, clear=True)
+    async def test_hubspot_invalid_json_is_sanitized(self):
+        from app import hubspot_request
+        response = MagicMock()
+        response.status_code = 200
+        response.content = b"not-json"
+        response.json.side_effect = ValueError("bad JSON")
+        client = AsyncMock()
+        client.request.return_value = response
+        with self.assertRaises(HTTPException) as caught:
+            await hubspot_request(client, "GET", "/crm/test")
+        self.assertEqual(caught.exception.status_code, 502)
+
+    @patch.dict("os.environ", {"TURNSTILE_SECRET_KEY": "test-secret"}, clear=True)
+    async def test_turnstile_non_object_json_fails_closed(self):
+        response = MagicMock()
+        response.raise_for_status = lambda: None
+        response.json.return_value = ["unexpected"]
+        client = AsyncMock()
+        client.__aenter__.return_value = client
+        client.post = AsyncMock(return_value=response)
+        with patch("app.httpx.AsyncClient", return_value=client):
+            with self.assertRaises(HTTPException) as caught:
+                await verify_turnstile("dummy-token")
+        self.assertEqual(caught.exception.status_code, 503)
+
     async def test_rate_limit_rejects_eleventh_request(self):
         class Client:
             host = "203.0.113.10"
