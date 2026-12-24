@@ -100,6 +100,10 @@ async function requestTurnstileToken() {
 }
 
 
+function getTurnstileToken() {
+  return requestTurnstileToken();
+}
+
 async function forwardSuccessfulSubmission(event) {
   let conversionId;
   let shouldResetTurnstile = false;
