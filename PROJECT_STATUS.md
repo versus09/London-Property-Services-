@@ -322,3 +322,13 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Tutti gli step completati con successo: installazione dipendenze, `node --check contact.js`, test backend unitari.
 - I tre nuovi test (action errata, errore di connessione Siteverify, JSON non valido) sono inclusi nella suite che ha superato la CI.
 - Il registro è stato aggiornato con questo esito; nessun deploy o merge.
+
+
+## 19. HTTP body middleware regression coverage and proxy review — 24 dicembre 2026
+
+- Verificato il servizio Render backend tramite configurazione live read-only: start command `uvicorn app:app --host 0.0.0.0 --port $PORT`, una istanza, servizio pubblico (`0.0.0.0/0)), branch live ancora `integration/hubspot-intake`. Nessuna modifica al servizio.
+- Uvicorn documenta che i forwarded headers sono accettati solo dai client proxy esplicitamente fidati; il default è loopback. Il servizio non dichiara `--forwarded-allow-ips`. Di conseguenza `request.client.host` potrebbe rappresentare il proxy Render anziché il visitatore, facendo condividere lo stesso bucket a più utenti. Non è stata dimostrata la rete sorgente effettiva del proxy Render. Non aggiungere `--forwarded-allow-ips='*'` né leggere XFF/CF headers senza una catena proxy verificata: il servizio è pubblicamente raggiungibile e l'header può essere falsificato.
+- Decisione: mantenere per ora il comportamento conservativo che non si fida di header forniti dal chiamante; prima del rollout ottenere/verificare la configurazione di trusted proxy Render oppure spostare il rate limit su un livello con IP client attestato e storage condiviso. Non cambiare Render.
+- Aggiunti due test in `backend/tests/test_security.py` (commit `b959e9e21774b820d27f6bb36f0752d9440e2710`): body oltre 64 KiB deve restituire 413; richiesta valida deve arrivare al parsing Pydantic/route dopo che il middleware ha letto il body (403 atteso per Origin errata). La CI per questo commit non era ancora visibile al primo controllo; non dichiarare questi test superati prima dell'esito.
+- Analisi statica body middleware: rifiuta richieste intake prive di Content-Length (411), invalide (400), negative (400), oltre 65536 byte (413), e controlla che i byte letti corrispondano alla lunghezza dichiarata. Il test aggiunto verifica la dimensione massima e la propagazione del body a valle. Restano da coprire esplicitamente assenza di Content-Length, valore non numerico/negativo e mismatch; i server HTTP possono normalizzare o rifiutare alcuni casi prima di ASGI.
+- Nessuna modifica a Render, HubSpot live, deploy o merge.
