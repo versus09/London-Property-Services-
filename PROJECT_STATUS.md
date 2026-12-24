@@ -417,3 +417,15 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Step "Check browser JavaScript syntax" e "Run backend unit tests": entrambi success.
 - Log backend: 21 test eseguiti, OK. Il run include i test di retry associazione, HubSpot transport failure, JSON HubSpot non valido e JSON Turnstile non-object.
 - Il controllo CI certifica sintassi JS e test backend, non l'esecuzione reale del widget in un browser né una chiamata API reale a HubSpot.
+
+## 27. Verifica di integrazione e correzione retry — 24 dicembre 2026
+
+- Ricontrollo dinamico PR #1: aperta, draft, non merged; base `integration/hubspot-intake`.
+- Render backend: ancora collegato a `integration/hubspot-intake`; deploy live invariato sul commit `7dd338b85d2efff9630fa8d514edf818d6bc2369`. Variabili presenti: solo `HUBSPOT_SERVICE_KEY`; entrambe le variabili Turnstile risultano assenti.
+- GitHub Actions run #84, ID `51677718774`, sul precedente head `37cec8c4984f6f9bf78e012b3490f27d84b51b04`: success. Log verificato: 21 test Python OK e step `node --check contact.js` OK. Nessun test browser end-to-end.
+- Durante la revisione è stata rilevata una discrepanza reale: il commento nel backend e il README dichiaravano che, in caso di fallimento dell'associazione Deal-Contact, il codice avrebbe ripetuto l'upsert e ritentato l'associazione; l'implementazione invece propagava subito l'errore dopo il primo tentativo. Il test esistente non verificava un retry effettivo.
+- Correzione applicata sul branch tecnico: helper ora esegue un secondo upsert sulla stessa chiave univoca e ritenta una volta l'associazione; verifica che l'ID Deal restituito sia coerente e conserva il valore `created_new` del primo upsert. Test aggiornato per verificare la sequenza POST upsert → PUT association fallita → POST upsert → PUT association riuscita.
+- Commit codice: `efbe7ed589d3ae85b280c55f377b23dc36ab4ab6`. Commit test: `f0ace86344189c5d20dc10a52920418e1bd336a5`.
+- CI sul nuovo head: non ancora restituita al momento dell'aggiornamento; non dichiarare la correzione testata fino al completamento del run.
+- Restano da verificare: test JS comportamentali/browser (il controllo attuale è solo sintattico); acquisizione sincrona dei dati dell'evento HubSpot prima della coda asincrona; rate limit dietro proxy Render e crescita della mappa in-memory; proprietà Deal univoca `lps_conversion_id` da creare/verificare in HubSpot prima del rollout; protezione antispam nativa HubSpot effettivamente attiva; configurazione Turnstile su Render solo dopo autorizzazione e in fase di rollout.
+- Nessuna modifica a Render live, HubSpot CRM, merge o deploy.
