@@ -352,3 +352,10 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Proposta tecnica per una fase futura: definire una proprietà Deal dedicata e univoca per il conversion ID; valorizzarla durante la creazione e recuperare il Deal tramite quell'identificatore in caso di retry. Prima di attuarla serve autorizzazione esplicita a modificare lo schema HubSpot, oltre a verificare la compatibilità delle API/permessi effettivi. Non effettuare questa modifica ora.
 - Frontend concurrency fix: commit `37a99e6f59c11c247479959d3ec3c0949c20230b`; GitHub Actions #47, ID `51676705455`, è **in_progress** al controllo. I test e il controllo sintassi per tale commit non sono ancora certificati.
 - Nessuna modifica al CRM, Render, produzione, deploy o merge.
+
+
+### Esito CI #47 — 24 dicembre 2026
+
+- GitHub Actions #47, ID `51676705455`, commit `37a99e6f59c11c247479959d3ec3c0949c20230b`: **completed / success**.
+- Controllo sintassi JavaScript e suite backend completati con successo. Questo certifica che la modifica di serializzazione delle richieste Turnstile e la protezione del reset non introducono errori sintattici o regressioni nei test backend esistenti.
+- Nota di copertura: la pipeline esegue `node --check contact.js`, non un test browser automatizzato del comportamento concorrente Turnstile. Il fix è quindi verificato sintatticamente e tramite revisione del codice, non ancora con simulazione end-to-end del browser.
