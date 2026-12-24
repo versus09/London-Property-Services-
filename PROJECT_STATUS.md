@@ -301,3 +301,16 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - GitHub Actions per il commit finale `e4962d9e`: run #33, ID `51676089081`, stato **queued** al controllo. Non dichiarare ancora superato il controllo Node/CI su questa modifica.
 - La PR #1 è stata riletta: aperta, draft, non merged; head aggiornato a `e4962d9e`, base invariata `integration/hubspot-intake`.
 - Nessun deploy, merge, modifica delle variabili Render o scrittura HubSpot eseguiti.
+
+
+## 18. Additional Siteverify regression tests — 24 dicembre 2026
+
+- Aggiunti tre test in `backend/tests/test_security.py`, esclusivamente sul branch tecnico:
+  1. rifiuto quando la risposta Siteverify restituisce una action diversa da `lps_enquiry`;
+  2. risposta fail-closed 503 quando la chiamata Siteverify genera un errore HTTP/connessione;
+  3. risposta fail-closed 503 quando Siteverify restituisce JSON non valido.
+- Commit: `91d10ff9b5154bc3c66207f58f59a2b9df299526`.
+- File test riletto da GitHub dopo il commit; le tre nuove funzioni di test risultano presenti.
+- GitHub Actions run #37, ID `51676247322`, associata al commit: stato **in_progress** al controllo del 24/12/2026. Installazione dipendenze ancora in esecuzione; i passi Node e unittest non erano ancora partiti. Non dichiarare i tre nuovi test superati finché la run non termina.
+- Resta confermato il precedente run #33 (ID `51676089081`) sul commit `e4962d9e`: successo, inclusi controllo sintassi JavaScript e 8 test backend.
+- Nessuna modifica a Render, HubSpot live o al branch di produzione; nessun merge/deploy.
