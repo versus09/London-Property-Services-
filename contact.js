@@ -7,6 +7,7 @@ const forwardedConversions = new Set();
 let turnstileConfigPromise;
 let turnstileScriptPromise;
 let widgetId;
+let activeTokenResolver;
 
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
@@ -39,7 +40,13 @@ async function getTurnstileToken() {
   if (!container) {
     container = document.createElement("div");
     container.id = "lps-turnstile-container";
-    container.hidden = true;
+    container.setAttribute("aria-hidden", "true");
+    container.style.position = "fixed";
+    container.style.width = "1px";
+    container.style.height = "1px";
+    container.style.overflow = "hidden";
+    container.style.opacity = "0";
+    container.style.pointerEvents = "none";
     document.body.appendChild(container);
   }
 
@@ -49,33 +56,44 @@ async function getTurnstileToken() {
       action: config.action,
       execution: "execute",
       appearance: "execute",
-      callback: () => {},
-      "error-callback": () => {},
-      "expired-callback": () => {}
+      callback: (token) => {
+        if (activeTokenResolver) {
+          const resolve = activeTokenResolver;
+          activeTokenResolver = undefined;
+          resolve(token);
+        }
+      },
+      "error-callback": () => {
+        if (activeTokenResolver) {
+          const reject = activeTokenResolver;
+          activeTokenResolver = undefined;
+          reject(new Error("Anti-spam verification failed"));
+        }
+      },
+      "expired-callback": () => {
+        if (activeTokenResolver) {
+          const reject = activeTokenResolver;
+          activeTokenResolver = undefined;
+          reject(new Error("Anti-spam token expired"));
+        }
+      }
     });
   }
 
   return new Promise((resolve, reject) => {
-    let settled = false;
+    const resolveOnce = (token) => {
+      window.clearTimeout(timeout);
+      activeTokenResolver = undefined;
+      resolve(token);
+    };
+    activeTokenResolver = resolveOnce;
     const timeout = window.setTimeout(() => {
-      if (!settled) {
-        settled = true;
+      if (activeTokenResolver === resolveOnce) {
+        activeTokenResolver = undefined;
         reject(new Error("Anti-spam verification timed out"));
       }
     }, 120000);
     window.turnstile.execute(widgetId);
-    const poll = () => {
-      if (settled) return;
-      const token = window.turnstile.getResponse(widgetId);
-      if (token) {
-        settled = true;
-        window.clearTimeout(timeout);
-        resolve(token);
-      } else {
-        window.setTimeout(poll, 250);
-      }
-    };
-    poll();
   });
 }
 
