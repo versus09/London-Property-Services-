@@ -23,6 +23,8 @@ HubSpot is the system of record. This service does not persist customer data on 
 
 The conversion ID is included in the Deal name and checked before creation. Requests are serialized within the single service instance to make retries idempotent. Do not scale to multiple instances without moving this lock to a shared store or adding a unique HubSpot property.
 
+The Turnstile check occurs after HubSpot Forms V4 emits its successful-submission event. It protects the backend endpoint and Deal creation, but does not prevent HubSpot from creating/updating the Contact first. Enable HubSpot's native spam protection separately in the form settings before public rollout.
+
 ## Security
 - Exact production origin is enforced by CORS and by the endpoint (additional browser-origin check, not authentication).
 - A valid Cloudflare Turnstile token is mandatory and verified server-side; success, hostname and action must match.
