@@ -182,13 +182,19 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
             request.side_effect = [
                 {"status": "COMPLETE", "results": [{"id": "deal-123", "new": True}]},
                 HTTPException(status_code=503, detail="association unavailable"),
+                {"status": "COMPLETE", "results": [{"id": "deal-123", "new": False}]},
+                {},
             ]
-            with self.assertRaises(HTTPException) as caught:
-                await upsert_deal_and_associate(
-                    MagicMock(), {"dealname": "Website enquiry conversion-123456"},
-                    "conversion-123456", "lps_conversion_id", "contact-456")
-        self.assertEqual(caught.exception.status_code, 503)
-        self.assertEqual(request.await_count, 2)
+            deal_id, created = await upsert_deal_and_associate(
+                MagicMock(), {"dealname": "Website enquiry conversion-123456"},
+                "conversion-123456", "lps_conversion_id", "contact-456")
+        self.assertEqual(deal_id, "deal-123")
+        self.assertTrue(created)
+        self.assertEqual(request.await_count, 4)
+        self.assertEqual(request.await_args_list[0].args[1], "POST")
+        self.assertEqual(request.await_args_list[1].args[1], "PUT")
+        self.assertEqual(request.await_args_list[2].args[1], "POST")
+        self.assertEqual(request.await_args_list[3].args[1], "PUT")
 
     async def test_unique_deal_upsert_rejects_missing_new_flag(self):
         from app import upsert_deal_and_associate
