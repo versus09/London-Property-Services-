@@ -518,3 +518,32 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - HubSpot unique identifier property example: https://developers.hubspot.com/docs/api-reference/legacy/crm/properties/guide
 - HubSpot Deals API / batch upsert: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
 - HubSpot associate records: https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide
+
+
+## 30. Verifica API associazioni e gestione errori di validazione HubSpot — 24 dicembre 2026
+
+### Endpoint associazione Deal-Contact
+- Consultata la documentazione ufficiale aggiornata delle Associations API v2026-09.
+- Il percorso usato nel codice `PUT /crm/objects/2026-09/deals/{dealId}/associations/default/contacts/{contactId}` corrisponde alla forma documentata `PUT /crm/objects/2026-09/{fromObjectType}/{fromObjectId}/associations/default/{toObjectType}/{toObjectId}`.
+- Quindi il metodo HTTP, la direzione Deal → Contact e la forma dell'endpoint sono coerenti con la documentazione.
+- Questa verifica documentale non dimostra che la chiamata riesca con la Service Key effettiva; gli scope e la risposta API live restano da verificare.
+
+### Validazione CRM v2026-09
+- La nota ufficiale HubSpot del 11 agosto 2026, aggiornata il 27 ottobre 2026, conferma che dalla versione API 2026-09 sono applicate alle scritture API le regole amministrative di creazione e le proprietà condizionalmente obbligatorie.
+- HubSpot specifica che le associazioni obbligatorie sono attualmente applicate nella UI e non sui percorsi API pubblici; i permessi “Edit Associations” menzionati nella nota si riferiscono alle app OAuth user-level, non alle Service Key account-level.
+- Il backend invia già `dealname`, `dealstage`, `pipeline`, `description` e i campi personalizzati disponibili. Non è però stato possibile ispezionare le impostazioni amministrative “Create Record” e le regole condizionali del portale tramite gli strumenti di sola lettura usati.
+
+### Miglioramento implementato sul branch tecnico
+- Individuato un limite nel mapping degli errori: HubSpot HTTP 400 veniva trasformato in un generico HTTP 502, rendendo difficile distinguere un errore di validazione CRM da un errore generico dell'integrazione.
+- Aggiornato `hubspot_request` per convertire HTTP 400 in HTTP 422 con messaggio operativo generico che invita a controllare proprietà Deal obbligatorie e regole di validazione del portale.
+- La risposta upstream non viene inoltrata né registrata; ciò evita di esporre dati personali o valori inviati nel form.
+- Aggiunto test che simula un errore upstream contenente un indirizzo email e il nome di un campo obbligatorio, e verifica che il client riceva solo il messaggio sanificato.
+- Commit codice: `c74bc02345eba6d65f90871c5a58d2d13a97c6a0`.
+- Commit test: `006651531e4e82d05a143f620d10702a64df5cc8`.
+- CI per il nuovo commit: da verificare dopo l'avvio del workflow.
+
+### Stato aggiornato
+- Endpoint associazione: **forma verificata sulla documentazione ufficiale; non testato live**.
+- Validazione HubSpot 2026-09: **requisito documentale verificato; configurazione specifica del portale non verificata**.
+- Gestione HTTP 400: **implementata sul branch tecnico; in attesa CI**.
+- Nessuna scrittura HubSpot, nessuna modifica Render, nessun merge o deploy.
