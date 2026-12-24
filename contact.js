@@ -51,7 +51,7 @@ async function getTurnstileToken() {
       sitekey: config.sitekey,
       action: config.action,
       execution: "execute",
-      appearance: "interaction",
+      appearance: "interaction-only",
       callback: (token) => {
         if (activeTokenResolver) {
           const resolve = activeTokenResolver;
