@@ -371,3 +371,20 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Disegno raccomandato da testare: creare Deal includendo `lps_conversion_id` in una proprietà custom univoca; in caso di esito ambiguo o errore di creazione, tentare GET diretto per quell'identificatore e trattare come duplicato soltanto se il Deal viene effettivamente recuperato. Se GET restituisce 404, propagare un errore retryable senza dichiarare il salvataggio riuscito. Verificare anche associazione al Contact e retry dopo errore di associazione.
 - Proprietà non esistente nel portale al controllo read-only; nessuna creazione effettuata. La definizione della proprietà deve essere approvata ed eseguita in HubSpot prima di abilitare questa logica sul servizio. Nome suggerito: `lps_conversion_id`; tipo string/text; valore univoco.
 - Nessuna modifica a HubSpot, Render live, merge o deploy in questa fase.
+
+
+## 23. Unique Deal upsert implementation and CI — 24 dicembre 2026
+
+- Implementata SOLO sul branch isolato `security/hubspot-intake-hardening` la sostituzione del pattern search-before-create con HubSpot CRM batch upsert su proprietà univoca Deal.
+- Il flusso ora: recupera il Contact creato dal form nativo; esegue `POST /crm/objects/2026-09/0-3/batch/upsert` usando `idProperty=lps_conversion_id` e il conversion ID; verifica `status=COMPLETE`, un solo risultato, ID e boolean `new`; poi crea l'associazione default Deal→Contact con PUT. Se l'associazione fallisce, il retry ripete l'upsert sul medesimo identificatore e riprova l'associazione.
+- La risposta `duplicate` usa il campo `new` della risposta batch (non inferisce dal timestamp). Rifiuta risposte batch incomplete o non interpretabili con errore retryable 503.
+- Test aggiunti: upsert nuovo Deal + associazione; upsert di Deal esistente riconosciuto come duplicato; batch incompleto rifiutato. CI #62 (ID `51677038921`) **success**; log: **16 test eseguiti, OK**, controllo sintassi JS superato. CI #61 (ID `51677034385`) sul commit app precedente anche **success**.
+- README backend aggiornato: prima del deploy deve esistere in HubSpot la proprietà Deal text `lps_conversion_id` con `hasUniqueValue: true`. La proprietà non esiste al controllo attuale e non è stata creata. Il servizio su Render live quindi non è compatibile con questo branch finché la proprietà non viene creata e il branch non viene deployato intenzionalmente.
+- Documentazione ufficiale HubSpot: batch upsert accetta `id`, `idProperty`, `properties`; risposta risultati contiene `new` (nuovo record vs record aggiornato) e lo status batch; default association PUT supportata per collegare record. Nessun live API call effettuato.
+
+## 24. Render client IP / proxy trust research update — 24 dicembre 2026
+
+- Trovato articolo ufficiale Render aggiornato che dichiara esplicitamente che il servizio vede l'IP del proxy per default perché il traffico passa attraverso Cloudflare e Render load balancers, e raccomanda `X-Forwarded-For` per il vero client IP.
+- Questo risolve il dubbio funzionale sul fatto che `request.client.host` non sia un identificatore client attendibile in questa architettura: il rate limit attuale può raggruppare visitatori dietro proxy. Non basta però per una correzione sicura: l'articolo non specifica un trusted-proxy CIDR/numero di hop garantito né come viene sanificato un XFF preesistente. MDN e Cloudflare avvertono che XFF/client-IP headers sono utilizzabili per sicurezza solo dopo aver autenticato il proxy-to-origin e interpretato correttamente la catena; un header client-supplied può essere falsificato.
+- Non cambiare Uvicorn `--forwarded-allow-ips='*'` e non fidarsi ciecamente del primo valore XFF. Rimane aperto un test controllato in staging / chiarimento Render sul comportamento di spoofing e sulla catena proxy. Il servizio ha origin pubblico e il piano free non offre le regole inbound per web services (documentazione Render indica Scale/Enterprise per tali regole).
+- Nessuna modifica live a Render.
