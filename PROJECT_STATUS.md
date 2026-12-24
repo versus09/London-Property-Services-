@@ -278,3 +278,14 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Verifica CI del commit correttivo: al momento della consultazione non risultavano ancora run associate al nuovo SHA, quindi la correzione sintattica è verificata per ispezione del sorgente, ma non ancora confermata da una nuova esecuzione Node/CI.
 - Stato Render env ricontrollato: il backend live espone soltanto la chiave `HUBSPOT_SERVICE_KEY`; `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` non risultano presenti. Il backend live è ancora sul branch `integration/hubspot-intake`; il codice Turnstile del branch hardening non è attivo sul servizio live.
 - La run fallita è stata solo diagnosticata; nessun deploy, merge o modifica di variabili Render è stato effettuato.
+
+
+## 16. CI success after syntax correction — 24 dicembre 2026
+
+- Nuova run GitHub Actions verificata sul commit correttivo `3c8e8a72f98c71626808201ef70571360da4efed`: run #25, ID `51675734136`, workflow `Backend security tests`, evento `push`, conclusione `success`.
+- Job `backend-tests`: tutti gli step completati con successo, inclusi installazione dipendenze, `node --check contact.js` e `python -m unittest discover -s tests -v`.
+- Log CI: **8 test Python eseguiti, tutti OK**; controllo sintattico JavaScript superato. Questo conferma che la parentesi duplicata è stata corretta e che il codice supera i test automatici esistenti sul commit `3c8e8a72`.
+- La PR #1 è stata riletta: resta aperta, draft, non merged; base `integration/hubspot-intake`, head `security/hubspot-intake-hardening`. Il branch tecnico non è stato deployato.
+- Revisione statica aggiuntiva: i test esistenti coprono token obbligatorio, secret mancante (fail-closed), hostname non valido, token verificato con hostname/action corrispondenti e limite di 10 richieste. Non coprono ancora in modo esplicito action errata, errore/timeout di Siteverify, limite dimensione body, né retry browser dopo token consumato o fallimento backend.
+- Punto da approfondire prima del rollout: nel frontend il widget Turnstile viene resettato soltanto dopo una risposta backend positiva. Se Siteverify ha già consumato il token ma il backend fallisce successivamente, il retry deve ottenere un nuovo token tramite un reset controllato del widget. Verificare il comportamento e aggiungere test mirati prima di dichiarare robusto il retry end-to-end.
+- Nessuna chiamata di scrittura CRM, nessun deploy e nessuna modifica alle variabili Render sono stati effettuati.
