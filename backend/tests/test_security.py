@@ -105,6 +105,35 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
                 await verify_turnstile("dummy-token")
         self.assertEqual(caught.exception.status_code, 503)
 
+    def test_body_limit_rejects_payload_over_64_kib(self):
+        from fastapi.testclient import TestClient
+        from app import app
+        client = TestClient(app)
+        response = client.post(
+            "/api/hubspot/form-submission",
+            content=b"x" * (65536 + 1),
+            headers={"Content-Type": "application/json", "Origin": "https://london-property-services.onrender.com"},
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_body_is_available_to_downstream_validation(self):
+        from fastapi.testclient import TestClient
+        from app import app
+        client = TestClient(app)
+        payload = {
+            "formId": "deca9d4f-46b5-4f3c-9c9f-74ec3c34306f",
+            "conversionId": "conversion-123456",
+            "fields": [{"name": "email", "value": "test@example.com"}],
+            "turnstileToken": "dummy-token",
+        }
+        response = client.post(
+            "/api/hubspot/form-submission",
+            json=payload,
+            headers={"Origin": "https://not-the-allowed-origin.example"},
+        )
+        # 403 means Pydantic parsed the body and the route executed after middleware.
+        self.assertEqual(response.status_code, 403)
+
     async def test_rate_limit_rejects_eleventh_request(self):
         class Client:
             host = "203.0.113.10"
