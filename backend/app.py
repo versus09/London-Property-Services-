@@ -226,7 +226,12 @@ async def receive_submission(payload: Submission, request: Request):
     if not email or "@" not in email or len(email) > 254:
         raise HTTPException(status_code=422, detail="A valid email address is required")
     deal_props = build_deal_properties(values, payload.conversionId)
-    deal_name, request_id = deal_props["dealname"], str(uuid4())
+    # This property must first exist in HubSpot as a unique-value Deal property.
+    id_property = os.getenv("HUBSPOT_DEAL_IDEMPOTENCY_PROPERTY", "lps_conversion_id").strip()
+    if not id_property:
+        raise HTTPException(status_code=503, detail="CRM idempotency property is not configured")
+    deal_props[id_property] = payload.conversionId
+    request_id = str(uuid4())
     async with submission_lock:
         async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
             # Native HubSpot V4 submission creates/updates the contact first. Read it; do not overwrite it here.
@@ -243,14 +248,19 @@ async def receive_submission(payload: Submission, request: Request):
                     await asyncio.sleep(0.5 * (attempt + 1))
             if not contact or not contact.get("id"):
                 raise HTTPException(status_code=503, detail="Contact is not yet available in CRM; retry required")
-            # Conversion ID is embedded in dealname; serialized search-before-create makes retries idempotent per instance.
-            existing = await hubspot_request(client, "POST", f"/crm/objects/{API_VERSION}/0-3/search",
-                json={"filterGroups": [{"filters": [{"propertyName": "dealname", "operator": "EQ", "value": deal_name}]}],
-                      "properties": ["dealname"], "limit": 1})
-            if existing.get("total", 0) > 0:
-                return {"status": "ok", "duplicate": True, "requestId": request_id}
-            created = await hubspot_request(client, "POST", f"/crm/objects/{API_VERSION}/0-3",
-                json={"properties": deal_props, "associations": [{"to": {"id": str(contact["id"])},
-                    "types": [{"associationCategory": "HUBSPOT_DEFINED", "associationTypeId": DEAL_TO_CONTACT_ASSOCIATION}]}]})
-            logger.info("Enquiry recorded request_id=%s deal_id=%s", request_id, created.get("id", "unknown"))
-            return {"status": "ok", "duplicate": False, "requestId": request_id}
+            # HubSpot's unique-property upsert is the atomic create-or-update primitive.
+            # It remains safe across multiple app instances and retries after ambiguous responses.
+            upserted = await hubspot_request(client, "POST",
+                f"/crm/objects/{API_VERSION}/0-3/batch/upsert",
+                json={"inputs": [{"id": payload.conversionId, "idProperty": id_property,
+                                  "properties": deal_props}]})
+            results = upserted.get("results") or []
+            if len(results) != 1 or not results[0].get("id"):
+                logger.error("HubSpot Deal upsert returned no usable record request_id=%s", request_id)
+                raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
+            deal_id = str(results[0]["id"])
+            # Association is a separate idempotent PUT; if it fails, a retry upserts the same Deal then retries linking.
+            await hubspot_request(client, "PUT",
+                f"/crm/objects/{API_VERSION}/deals/{deal_id}/associations/default/contacts/{contact['id']}")
+            logger.info("Enquiry recorded request_id=%s deal_id=%s", request_id, deal_id)
+            return {"status": "ok", "duplicate": bool(results[0].get("updatedAt")), "requestId": request_id}
