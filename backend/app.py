@@ -208,6 +208,8 @@ async def healthz(): return {"status": "ok", "service": "lps-hubspot-intake"}
 async def readyz():
     if not os.getenv("HUBSPOT_SERVICE_KEY", "").strip():
         raise HTTPException(status_code=503, detail="CRM integration is not configured")
+    if not os.getenv("TURNSTILE_SITE_KEY", "").strip() or not os.getenv("TURNSTILE_SECRET_KEY", "").strip():
+        raise HTTPException(status_code=503, detail="Anti-spam verification is not configured")
     return {"status": "ready"}
 
 @app.post("/api/hubspot/form-submission")
