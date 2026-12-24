@@ -547,3 +547,14 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - Validazione HubSpot 2026-09: **requisito documentale verificato; configurazione specifica del portale non verificata**.
 - Gestione HTTP 400: **implementata sul branch tecnico; in attesa CI**.
 - Nessuna scrittura HubSpot, nessuna modifica Render, nessun merge o deploy.
+
+
+## 31. Esito CI gestione errori HubSpot — 24 dicembre 2026
+
+- CI GitHub Actions push run #109, ID `51679224226`, sul commit codice `c74bc02345eba6d65f90871c5a58d2d13a97c6a0`: **success**.
+- Job `backend-tests`: tutti gli step completati con esito success, inclusi controllo sintassi JS, test listener Node e unit test backend.
+- Il nuovo test di validazione HTTP 400 è incluso nella suite backend; l'esito della suite è positivo.
+- La modifica resta esclusivamente sul branch `security/hubspot-intake-hardening`. Nessuna modifica live o deploy.
+- Nota documentale: la pagina ufficiale HubSpot Service Keys indica che gli scope sono selezionati nella pagina della chiave e possono essere modificati in seguito; la chiave va usata come Bearer token e non va condivisa. Scope runtime minimi identificati dal codice: `crm.objects.contacts.read` e `crm.objects.deals.write`. Per creare la proprietà via API si aggiunge `crm.schemas.deals.write`; per il runtime, dopo la creazione, non serve.
+- La documentazione ufficiale Associations v2026-09 conferma la forma PUT usata dal codice per l'associazione Deal → Contact. La documentazione Properties conferma che una proprietà univoca può essere creata con `hasUniqueValue=true`, tipo `string` e campo testo, e che il flag non è modificabile dopo.
+- Fonti aggiornate: https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/account-service-keys ; https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/scopes ; https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide ; https://developers.hubspot.com/docs/api-reference/legacy/crm/properties/guide ; https://developers.hubspot.com/changelog/crm-api-write-validation-enforcement
