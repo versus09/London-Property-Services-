@@ -429,3 +429,14 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - CI sul nuovo head: non ancora restituita al momento dell'aggiornamento; non dichiarare la correzione testata fino al completamento del run.
 - Restano da verificare: test JS comportamentali/browser (il controllo attuale è solo sintattico); acquisizione sincrona dei dati dell'evento HubSpot prima della coda asincrona; rate limit dietro proxy Render e crescita della mappa in-memory; proprietà Deal univoca `lps_conversion_id` da creare/verificare in HubSpot prima del rollout; protezione antispam nativa HubSpot effettivamente attiva; configurazione Turnstile su Render solo dopo autorizzazione e in fase di rollout.
 - Nessuna modifica a Render live, HubSpot CRM, merge o deploy.
+
+### Aggiornamento verifica CI — 24 dicembre 2026
+
+- Commit frontend: `68afeefa7442ac2c512e072158ab957e348338c3`: acquisizione sincrona dei dati evento HubSpot e avvio immediato della lettura dei campi.
+- Aggiunto `contact.test.js` con test Node che verifica che form, conversion ID e lettura dei campi siano acquisiti durante la dispatch dell'evento, prima che l'oggetto evento possa diventare inutilizzabile.
+- Workflow aggiornato per eseguire `node --test contact.test.js` oltre al controllo sintattico e ai test backend.
+- Commit test/workflow: `25234909bec07c2be04c7f14f846c629ca088264` e `a66aaa4ca9a072bb9625ad498b513461de7b11a1`.
+- GitHub Actions PR run #95, ID `51678125175`: **success**. Log verificato: controllo sintattico JS superato; test listener Node **1/1 pass**; test backend **21/21 pass**.
+- Run push #94, ID `51678122666`, era ancora in corso nell'ultimo controllo; la run PR #95 sullo stesso commit è completata con successo e costituisce la prova CI rilevante per la PR.
+- Il test Node copre la cattura sincrona dei dati evento; non è un test end-to-end del browser, non simula la UI HubSpot reale e non verifica una chiamata API live.
+- PR #1 resta draft e non merged. Render resta sul branch di produzione `integration/hubspot-intake`; variabili Turnstile non presenti. Nessuna modifica live.
