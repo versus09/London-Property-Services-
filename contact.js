@@ -24,7 +24,6 @@ function loadTurnstileScript() {
       turnstileScriptPromise = undefined;
       throw error;
     });
-    });
   }
   return turnstileScriptPromise;
 }
