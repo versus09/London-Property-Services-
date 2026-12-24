@@ -92,12 +92,14 @@ async function getTurnstileToken() {
 }
 
 window.addEventListener("hs-form-event:on-submission:success", async (event) => {
+  let conversionId;
   try {
     const form = window.HubSpotFormsV4?.getFormFromEvent(event);
     if (!form || form.getFormId() !== targetFormId) return;
 
-    const conversionId = form.getConversionId();
+    conversionId = form.getConversionId();
     if (!conversionId || forwardedConversions.has(conversionId)) return;
+    // Reserve the conversion while its asynchronous forwarding is in progress.
     forwardedConversions.add(conversionId);
 
     const [fields, turnstileToken] = await Promise.all([
@@ -116,8 +118,9 @@ window.addEventListener("hs-form-event:on-submission:success", async (event) => 
       window.turnstile.reset(widgetId);
     }
   } catch (_) {
+    // Allow a later retry if token acquisition or the backend request failed.
+    if (conversionId) forwardedConversions.delete(conversionId);
     // Do not expose visitor data or interfere with HubSpot's successful submission.
-    // HubSpot has already accepted the form; the backend failure needs monitoring.
   }
 });
 
