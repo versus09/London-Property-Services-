@@ -185,6 +185,9 @@ async def limit_intake_body(request: Request, call_next):
                     return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
             except ValueError:
                 return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
+        body = await request.body()
+        if len(body) > MAX_REQUEST_BODY_BYTES:
+            return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
     return await call_next(request)
 
 @app.get("/security-config")
