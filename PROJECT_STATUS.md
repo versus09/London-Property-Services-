@@ -314,3 +314,11 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - GitHub Actions run #37, ID `51676247322`, associata al commit: stato **in_progress** al controllo del 24/12/2026. Installazione dipendenze ancora in esecuzione; i passi Node e unittest non erano ancora partiti. Non dichiarare i tre nuovi test superati finché la run non termina.
 - Resta confermato il precedente run #33 (ID `51676089081`) sul commit `e4962d9e`: successo, inclusi controllo sintassi JavaScript e 8 test backend.
 - Nessuna modifica a Render, HubSpot live o al branch di produzione; nessun merge/deploy.
+
+
+### Esito CI #37 — 24 dicembre 2026
+
+- Run GitHub Actions #37, ID `51676247322`, commit `91d10ff9b5154bc3c66207f58f59a2b9df299526`: **completed / success**.
+- Tutti gli step completati con successo: installazione dipendenze, `node --check contact.js`, test backend unitari.
+- I tre nuovi test (action errata, errore di connessione Siteverify, JSON non valido) sono inclusi nella suite che ha superato la CI.
+- Il registro è stato aggiornato con questo esito; nessun deploy o merge.
