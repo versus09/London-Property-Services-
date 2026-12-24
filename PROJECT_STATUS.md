@@ -342,3 +342,13 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Commit: `37a99e6f59c11c247479959d3ec3c0949c20230b`. File reread from GitHub; queue, wrapper and reset guard confirmed present. CI for this commit not yet visible at the time of this note; syntax/test result pending.
 - Idempotency review: current design serializes search-before-create only within one process/instance. This prevents simultaneous duplicates inside the single Render instance but is not durable across restart and relies on HubSpot search returning the just-created Deal on a retry. A lost response after successful create followed by a search-index delay could still create a duplicate. No safe unique Deal property/idempotency primitive has yet been verified in this portal; do not claim exactly-once semantics. Next step is to verify HubSpot's supported unique-property / idempotency options and add mocked integration tests before changing the implementation.
 - No Render/HubSpot live changes, no merge or deploy.
+
+
+## 21. HubSpot idempotency capability check — 24 dicembre 2026
+
+- GitHub Actions #43 (ID `51676584364`, commit `b959e9e21774b820d27f6bb36f0752d9440e2710)) completata con successo: `node --check contact.js` e **13 test backend** tutti OK.
+- HubSpot connector read-only: DEAL risulta leggibile/scrivibile dal connettore; il controllo proprietà per `lps_conversion_id`, `conversion_id`, `website_conversion_id` non ha trovato nessuna delle tre proprietà. Nessuna proprietà è stata creata o modificata.
+- Documentazione ufficiale HubSpot: le proprietà CRM possono essere definite con `hasUniqueValue: true`; i record possono essere recuperati usando un identificatore univoco custom. La documentazione del CRM Search API avverte che i record appena creati possono richiedere alcuni momenti prima di comparire nei risultati di ricerca. Questo conferma il rischio già annotato: il search-before-create per `dealname` non garantisce da solo exactly-once dopo una risposta persa.
+- Proposta tecnica per una fase futura: definire una proprietà Deal dedicata e univoca per il conversion ID; valorizzarla durante la creazione e recuperare il Deal tramite quell'identificatore in caso di retry. Prima di attuarla serve autorizzazione esplicita a modificare lo schema HubSpot, oltre a verificare la compatibilità delle API/permessi effettivi. Non effettuare questa modifica ora.
+- Frontend concurrency fix: commit `37a99e6f59c11c247479959d3ec3c0949c20230b`; GitHub Actions #47, ID `51676705455`, è **in_progress** al controllo. I test e il controllo sintassi per tale commit non sono ancora certificati.
+- Nessuna modifica al CRM, Render, produzione, deploy o merge.
