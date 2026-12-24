@@ -176,6 +176,31 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status_code, 503)
         request.assert_awaited_once()
 
+    async def test_unique_deal_upsert_retries_association_after_failure(self):
+        from app import upsert_deal_and_associate
+        with patch("app.hubspot_request", new_callable=AsyncMock) as request:
+            request.side_effect = [
+                {"status": "COMPLETE", "results": [{"id": "deal-123", "new": True}]},
+                HTTPException(status_code=503, detail="association unavailable"),
+            ]
+            with self.assertRaises(HTTPException) as caught:
+                await upsert_deal_and_associate(
+                    MagicMock(), {"dealname": "Website enquiry conversion-123456"},
+                    "conversion-123456", "lps_conversion_id", "contact-456")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertEqual(request.await_count, 2)
+
+    async def test_unique_deal_upsert_rejects_missing_new_flag(self):
+        from app import upsert_deal_and_associate
+        with patch("app.hubspot_request", new_callable=AsyncMock) as request:
+            request.return_value = {"status": "COMPLETE", "results": [{"id": "deal-123"}]}
+            with self.assertRaises(HTTPException) as caught:
+                await upsert_deal_and_associate(
+                    MagicMock(), {"dealname": "Website enquiry conversion-123456"},
+                    "conversion-123456", "lps_conversion_id", "contact-456")
+        self.assertEqual(caught.exception.status_code, 503)
+        request.assert_awaited_once()
+
     async def test_rate_limit_rejects_eleventh_request(self):
         class Client:
             host = "203.0.113.10"
