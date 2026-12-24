@@ -598,3 +598,46 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - HubSpot Property Validations API: https://developers.hubspot.com/docs/api-reference/latest/crm/property-validations/guide
 - HubSpot API write validation changelog: https://developers.hubspot.com/changelog/crm-api-write-validation-enforcement
 - HubSpot Service Keys: https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/account-service-keys
+
+
+## 33. Verifica schema risposta upsert e revisione del flusso frontend — 24 dicembre 2026
+
+### Batch upsert: campo `new` verificato
+- Consultata la documentazione ufficiale endpoint Batch Upsert HubSpot.
+- La risposta di esempio HTTP 200 include `results[].new` come booleano, oltre a `id`, `properties`, `createdAt` e `updatedAt`.
+- Il codice che richiede un booleano `new` è quindi supportato dalla risposta documentata. Il requisito `status=COMPLETE` è coerente con la descrizione dello stato batch; la documentazione mostra anche possibili risposte HTTP 207 per risultati parziali/errori.
+- Il body di richiesta contiene `id`, `idProperty` e `properties`, in linea con l'esempio ufficiale. La proprietà indicata da `idProperty` deve essere un identificatore univoco.
+- Fonte: https://developers.hubspot.com/docs/api-reference/legacy/crm/objects/objects/batch/upsert-objects
+
+### CI sul commit registro 32
+- Push workflow run #116, ID `51679454528`, head SHA `cca96850ef2375c9e9a2e4642d0f2cc835110b37`: **success**.
+- Pull request workflow run #117, ID `51679460413`, stesso head SHA: **success**.
+- Entrambi i job `backend-tests` hanno completato con successo gli step: installazione dipendenze, sintassi JavaScript browser, test regressione listener Node e unit test backend.
+- Nessun errore nei job; nessun test browser E2E né chiamata API HubSpot live.
+
+### Revisione listener frontend
+- Il listener HubSpot Forms V4 acquisisce sincronicamente form, conversionId e inizia la lettura dei campi durante l'evento success, quindi accoda la richiesta backend.
+- Il flusso conferma che il Contact HubSpot è già stato accettato prima del controllo Turnstile/backend.
+- In caso di errore backend o Turnstile, il codice rimuove il conversionId dal set per consentire un retry e resetta il token monouso. Non annulla né modifica l'esito HubSpot del Contact.
+- Punto UX da migliorare prima del rilascio: in caso di errore backend, il codice scrive solo un messaggio in console. Il visitatore non riceve una comunicazione visibile distinta. La comunicazione deve chiarire che la richiesta/Contact è stata ricevuta da HubSpot, ma il record Deal o il follow-up interno potrebbe non essere stato completato; non deve mostrare un falso messaggio di fallimento totale.
+- Questo miglioramento non è stato implementato; richiede progettazione della UX del form e test browser.
+
+### Problema da correggere nella classificazione HTTP 400
+- `hubspot_request()` converte attualmente ogni HTTP 400 in HTTP 422 con un messaggio specifico su proprietà Deal obbligatorie e regole del portale.
+- La stessa funzione viene usata anche per la lettura Contact e per l'associazione Deal-Contact; un HTTP 400 su questi endpoint non prova necessariamente una violazione di campi obbligatori Deal.
+- La documentazione HubSpot mostra errori di validazione con `category=VALIDATION_ERROR`, ma la funzione non analizza la categoria upstream.
+- Rischio: classificazione 422 fuorviante per errori 400 non dovuti a validation. Proposta tecnica: riconoscere in modo sicuro `category=VALIDATION_ERROR` (senza inoltrare messaggi o PII al browser); classificare gli altri 400 come errore generico 502. Aggiungere test distinti per validation 400 e non-validation 400.
+- Non implementato in questo checkpoint.
+
+### Scope Property Validations API — correzione del requisito
+- La pagina ufficiale Property Validations API elenca come scope ammessi anche `crm.objects.deals.read` e `crm.objects.deals.write`, oltre a molti altri scope alternativi.
+- Non è richiesto `crm.schemas.deals.read` solo sulla base della pagina Property Validations: la lista degli scope ammessi include esplicitamente gli scope CRM Deals read/write. L'autorizzazione effettiva dipende dallo scope concesso alla Service Key.
+- Non è stata fatta alcuna chiamata API con la Service Key di Render; scope effettivi restano non verificati.
+- Fonte: https://hubspot.mintlify.io/docs/api-reference/latest/crm/property-validations/guide
+
+### Stato
+- Campo risposta `new`: **documentazione verificata**.
+- CI sul commit `cca9685...`: **push e pull_request entrambi success**.
+- Listener frontend: **test unit/regressione presenti; UX errori non adeguata per rilascio; E2E non eseguito**.
+- HTTP 400: **difetto di classificazione individuato, correzione proposta ma non implementata**.
+- Nessuna scrittura HubSpot, nessuna modifica Render, nessun merge o deploy.
