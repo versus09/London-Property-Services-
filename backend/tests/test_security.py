@@ -1,0 +1,74 @@
+import unittest
+from unittest.mock import patch, AsyncMock
+from fastapi import HTTPException
+from app import Submission, FieldValue, verify_turnstile, enforce_rate_limit, rate_limit_buckets
+
+class SecurityTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        rate_limit_buckets.clear()
+
+    def test_submission_requires_turnstile_token(self):
+        with self.assertRaises(Exception):
+            Submission(
+                formId="deca9d4f-46b5-4f3c-9c9f-74ec3c34306f",
+                conversionId="conversion-123456",
+                fields=[FieldValue(name="email", value="test@example.com")]
+            )
+
+    @patch.dict("os.environ", {}, clear=True)
+    async def test_turnstile_fails_closed_without_secret(self):
+        with self.assertRaises(HTTPException) as caught:
+            await verify_turnstile("dummy-token")
+        self.assertEqual(caught.exception.status_code, 503)
+
+    @patch.dict("os.environ", {
+        "TURNSTILE_SECRET_KEY": "test-secret",
+        "TURNSTILE_EXPECTED_HOSTNAME": "london-property-services.onrender.com",
+        "TURNSTILE_ACTION": "lps_enquiry",
+    }, clear=True)
+    async def test_turnstile_rejects_invalid_hostname(self):
+        response = AsyncMock()
+        response.json.return_value = {
+            "success": True,
+            "hostname": "attacker.example",
+            "action": "lps_enquiry",
+        }
+        response.raise_for_status = lambda: None
+        client = AsyncMock()
+        client.__aenter__.return_value.post.return_value = response
+        with patch("app.httpx.AsyncClient", return_value=client):
+            with self.assertRaises(HTTPException) as caught:
+                await verify_turnstile("dummy-token")
+        self.assertEqual(caught.exception.status_code, 403)
+
+    @patch.dict("os.environ", {
+        "TURNSTILE_SECRET_KEY": "test-secret",
+        "TURNSTILE_EXPECTED_HOSTNAME": "london-property-services.onrender.com",
+        "TURNSTILE_ACTION": "lps_enquiry",
+    }, clear=True)
+    async def test_turnstile_accepts_matching_verified_token(self):
+        response = AsyncMock()
+        response.json.return_value = {
+            "success": True,
+            "hostname": "london-property-services.onrender.com",
+            "action": "lps_enquiry",
+        }
+        response.raise_for_status = lambda: None
+        client = AsyncMock()
+        client.__aenter__.return_value.post.return_value = response
+        with patch("app.httpx.AsyncClient", return_value=client):
+            await verify_turnstile("dummy-token")
+
+    async def test_rate_limit_rejects_eleventh_request(self):
+        class Client:
+            host = "203.0.113.10"
+        class Request:
+            client = Client()
+        for _ in range(10):
+            await enforce_rate_limit(Request())
+        with self.assertRaises(HTTPException) as caught:
+            await enforce_rate_limit(Request())
+        self.assertEqual(caught.exception.status_code, 429)
+
+if __name__ == "__main__":
+    unittest.main()
