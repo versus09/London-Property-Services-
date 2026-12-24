@@ -61,6 +61,50 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.httpx.AsyncClient", return_value=client):
             await verify_turnstile("dummy-token")
 
+    @patch.dict("os.environ", {
+        "TURNSTILE_SECRET_KEY": "test-secret",
+        "TURNSTILE_EXPECTED_HOSTNAME": "london-property-services.onrender.com",
+        "TURNSTILE_ACTION": "lps_enquiry",
+    }, clear=True)
+    async def test_turnstile_rejects_wrong_action(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "success": True,
+            "hostname": "london-property-services.onrender.com",
+            "action": "different_action",
+        }
+        response.raise_for_status = lambda: None
+        client = AsyncMock()
+        client.__aenter__.return_value = client
+        client.post = AsyncMock(return_value=response)
+        with patch("app.httpx.AsyncClient", return_value=client):
+            with self.assertRaises(HTTPException) as caught:
+                await verify_turnstile("dummy-token")
+        self.assertEqual(caught.exception.status_code, 403)
+
+    @patch.dict("os.environ", {"TURNSTILE_SECRET_KEY": "test-secret"}, clear=True)
+    async def test_turnstile_siteverify_http_error_fails_closed(self):
+        client = AsyncMock()
+        client.__aenter__.return_value = client
+        client.post = AsyncMock(side_effect=__import__("httpx").ConnectError("network unavailable"))
+        with patch("app.httpx.AsyncClient", return_value=client):
+            with self.assertRaises(HTTPException) as caught:
+                await verify_turnstile("dummy-token")
+        self.assertEqual(caught.exception.status_code, 503)
+
+    @patch.dict("os.environ", {"TURNSTILE_SECRET_KEY": "test-secret"}, clear=True)
+    async def test_turnstile_invalid_json_fails_closed(self):
+        response = MagicMock()
+        response.raise_for_status = lambda: None
+        response.json.side_effect = ValueError("invalid JSON")
+        client = AsyncMock()
+        client.__aenter__.return_value = client
+        client.post = AsyncMock(return_value=response)
+        with patch("app.httpx.AsyncClient", return_value=client):
+            with self.assertRaises(HTTPException) as caught:
+                await verify_turnstile("dummy-token")
+        self.assertEqual(caught.exception.status_code, 503)
+
     async def test_rate_limit_rejects_eleventh_request(self):
         class Client:
             host = "203.0.113.10"
