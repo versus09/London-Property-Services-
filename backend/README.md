@@ -30,7 +30,9 @@ The Turnstile check occurs after HubSpot Forms V4 emits its successful-submissio
 - Exact production origin is enforced by CORS and by the endpoint (additional browser-origin check, not authentication).
 - A valid Cloudflare Turnstile token is mandatory and verified server-side; success, hostname and action must match.
 - Intake requests require a Content-Length header and are limited to 64 KiB.
-- Intake requests are limited to 10 per client address per 60 seconds in this single process.
+- Intake requests are limited to 10 per client address per 60 seconds in this single process. The visitor key is parsed and normalized from the single-address `CF-Connecting-IP` header; caller-supplied `X-Forwarded-For` is ignored. This depends on Render's documented managed Cloudflare edge being the only ingress path to the web service. If a direct-origin path, custom proxy, or Worker is introduced, authenticate that path before trusting visitor-IP headers; otherwise disable this IP-based key.
+- Rate-limit buckets are periodically pruned and capped at 4,096 keys. At the cap, the least-recently-used bucket is evicted; this bounds memory but means per-IP throttling is a best-effort abuse control, not a hard global quota. Keep Turnstile as a separate mandatory control.
+- If the expected `CF-Connecting-IP` value is absent or malformed, the endpoint fails closed with HTTP 503 instead of grouping visitors under the Render proxy address.
 - Only the configured HubSpot form GUID is accepted.
 - The Service Key is read from the server environment, never returned or logged.
 - Request bodies and HubSpot error bodies are not logged.
