@@ -222,7 +222,7 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         from app import hubspot_request
         response = MagicMock()
         response.status_code = 400
-        response.content = b'{"message":"firstname is required","submitted_email":"private@example.com"}'
+        response.content = b'{"category":"VALIDATION_ERROR","message":"firstname is required","submitted_email":"private@example.com"}'
         client = AsyncMock()
         client.request.return_value = response
         with self.assertRaises(HTTPException) as caught:
@@ -231,6 +231,34 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("required Deal properties", caught.exception.detail)
         self.assertNotIn("private@example.com", caught.exception.detail)
         self.assertNotIn("firstname", caught.exception.detail)
+
+    @patch.dict("os.environ", {"HUBSPOT_SERVICE_KEY": "test-key"}, clear=True)
+    async def test_hubspot_non_validation_400_is_generic_upstream_error(self):
+        from app import hubspot_request
+        response = MagicMock()
+        response.status_code = 400
+        response.content = b'{"category":"BAD_REQUEST","message":"private details"}'
+        response.json.return_value = {"category": "BAD_REQUEST", "message": "private details"}
+        client = AsyncMock()
+        client.request.return_value = response
+        with self.assertRaises(HTTPException) as caught:
+            await hubspot_request(client, "GET", "/crm/test")
+        self.assertEqual(caught.exception.status_code, 502)
+        self.assertEqual(caught.exception.detail, "CRM rejected the request")
+        self.assertNotIn("private", caught.exception.detail)
+
+    @patch.dict("os.environ", {"HUBSPOT_SERVICE_KEY": "test-key"}, clear=True)
+    async def test_hubspot_400_without_category_is_generic_upstream_error(self):
+        from app import hubspot_request
+        response = MagicMock()
+        response.status_code = 400
+        response.content = b'{"message":"invalid request"}'
+        response.json.return_value = {"message": "invalid request"}
+        client = AsyncMock()
+        client.request.return_value = response
+        with self.assertRaises(HTTPException) as caught:
+            await hubspot_request(client, "PUT", "/crm/test")
+        self.assertEqual(caught.exception.status_code, 502)
 
     @patch.dict("os.environ", {"HUBSPOT_SERVICE_KEY": "test-key"}, clear=True)
     async def test_hubspot_invalid_json_is_sanitized(self):
