@@ -470,3 +470,51 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Render: articolo ufficiale sulla protezione DDoS e rate limiting, che dichiara il passaggio del traffico dei web service attraverso Cloudflare/Load Balancer e raccomanda di usare l'IP inoltrato: https://render.com/articles/how-render-handles-ddos-attacks
 - Cloudflare: documentazione degli header HTTP, che descrive `CF-Connecting-IP` e avverte di autenticare il percorso Cloudflare-origin prima di usare header IP per decisioni di sicurezza: https://developers.cloudflare.com/fundamentals/reference/http-headers/
 - MDN: guida alla sicurezza e selezione degli IP in `X-Forwarded-For`: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For
+
+
+## 29. Verifica HubSpot CRM schema e requisiti API — 24 dicembre 2026
+
+### Controlli read-only sul portale collegato
+- Portale HubSpot restituito dal connettore: account ID `150048872`.
+- `discover_hubspot_schema(GET_OBJECT_TYPES)` per CONTACT e DEAL: entrambi `readAccess=AVAILABLE`, `writeAccess=AVAILABLE`; CONTACT object type `0-1`, DEAL object type `0-3`. Questo descrive l'accesso dichiarato dal connettore, non prova gli scope della Service Key usata dal backend Render.
+- `get_properties(deals, lps_conversion_id)`: `propertiesNotFound=["lps_conversion_id"]`. La proprietà richiesta dal codice non esiste nel portale al controllo del 24/12.
+- La pipeline Deal `default` esiste ed è denominata `Sales Pipeline`; lo stage `appointmentscheduled` esiste ed è denominato `Appointment Scheduled`.
+- Le proprietà usate dal codice e lette dal portale esistono: `dealname`, `dealstage`, `pipeline`, `description`, `tipologia_di_intervento`, `frequenza_del_servizio`, `data_prevista_di_avvio_del_servizio`. I valori di enumerazione delle proprietà personalizzate risultano coerenti con le categorie/mappature presenti nel codice al controllo.
+- `get_user_details` non ha potuto restituire USER_INFORMATION per mancanza di permessi; la risposta riporta anche `onboarded=false`. Non usare questo dato per inferire che la Service Key backend non funzioni: è un esito del connettore HubSpot e va tenuto distinto dalle credenziali backend.
+
+### Scope per la Service Key backend — da verificare nella UI HubSpot
+Il backend attuale usa:
+1. GET contatto via email: richiede `crm.objects.contacts.read`.
+2. POST batch upsert Deal e PUT associazione Deal-Contact: richiede almeno il permesso di scrittura Deal, `crm.objects.deals.write`.
+3. La creazione della proprietà Deal personalizzata tramite API richiederebbe `crm.schemas.deals.write`; non serve al normale runtime dopo che la proprietà è stata creata.
+4. Per controlli di lettura della proprietà/schema tramite API è utile `crm.schemas.deals.read`; per verificare record Deal via API sarebbe utile `crm.objects.deals.read`. Questi due scope sono diagnostici/di verifica, non sono usati dalle richieste runtime mostrate nel codice attuale.
+5. `crm.objects.contacts.write` non è necessario per questo flusso backend, perché il form HubSpot nativo crea/aggiorna il Contact; il backend legge il Contact e crea/associa il Deal.
+
+La documentazione HubSpot spiega che le Service Keys sono configurate con scope specifici, che gli scope possono essere aggiunti/modificati in seguito e che la chiave viene inviata come Bearer token. La presenza di `HUBSPOT_SERVICE_KEY` in Render non rivela quali scope siano concessi. Non è stata letta, copiata o esposta la chiave e non è stata eseguita alcuna chiamata API live con essa.
+
+### Proprietà univoca richiesta dal codice
+Configurazione da predisporre in HubSpot, previa autorizzazione utente:
+- Object: Deal
+- Label suggerita: `LPS Conversion ID`
+- Internal name: `lps_conversion_id`
+- Type: `string`
+- Field type: `text` (single-line text)
+- `hasUniqueValue: true` / opzione UI equivalente “Require unique values”.
+- Deve essere un identificatore tecnico univoco; il codice usa il valore HubSpot Forms V4 `conversionId` come chiave idempotente.
+- La documentazione indica che la proprietà deve essere configurata come univoca al momento della creazione e che tale scelta non è modificabile dopo. La proprietà non è stata creata.
+- Il piano Free può limitare la creazione di nuove proprietà personalizzate se il portale ha raggiunto il limite previsto; questo va verificato nella UI prima di procedere.
+
+### Stato
+- Prerequisito proprietà: **mancante, verificato**.
+- Pipeline/stage: **presenti, verificati**.
+- Proprietà custom di mapping: **presenti, verificate**.
+- Scope effettivi Service Key Render: **non verificati**; serve ispezionare solo i nomi scope nella pagina della Service Key, senza condividere il token.
+- Nessuna scrittura HubSpot, nessuna modifica Render, nessun deploy o merge.
+
+### Fonti ufficiali consultate
+- HubSpot Service Keys: https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/account-service-keys
+- HubSpot scopes: https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/scopes
+- HubSpot create property API (scope `crm.schemas.deals.write`, `hasUniqueValue`): https://developers.hubspot.com/docs/api-reference/latest/crm/properties/create-property
+- HubSpot unique identifier property example: https://developers.hubspot.com/docs/api-reference/legacy/crm/properties/guide
+- HubSpot Deals API / batch upsert: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
+- HubSpot associate records: https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide
