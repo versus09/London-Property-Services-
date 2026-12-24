@@ -134,6 +134,48 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         # 403 means Pydantic parsed the body and the route executed after middleware.
         self.assertEqual(response.status_code, 403)
 
+    @patch.dict("os.environ", {"HUBSPOT_SERVICE_KEY": "test-key"}, clear=True)
+    async def test_unique_deal_upsert_creates_then_associates_contact(self):
+        from app import upsert_deal_and_associate, API_VERSION
+        with patch("app.hubspot_request", new_callable=AsyncMock) as request:
+            request.side_effect = [
+                {"status": "COMPLETE", "results": [{"id": "deal-123", "new": True}]},
+                {},
+            ]
+            deal_id, created = await upsert_deal_and_associate(
+                MagicMock(), {"dealname": "Website enquiry conversion-123456"},
+                "conversion-123456", "lps_conversion_id", "contact-456")
+        self.assertEqual(deal_id, "deal-123")
+        self.assertTrue(created)
+        self.assertEqual(request.await_args_list[0].args[1:3],
+                         ("POST", f"/crm/objects/{API_VERSION}/0-3/batch/upsert"))
+        self.assertEqual(request.await_args_list[1].args[1:3],
+                         ("PUT", f"/crm/objects/{API_VERSION}/deals/deal-123/associations/default/contacts/contact-456"))
+
+    async def test_unique_deal_upsert_marks_existing_record_as_duplicate(self):
+        from app import upsert_deal_and_associate
+        with patch("app.hubspot_request", new_callable=AsyncMock) as request:
+            request.side_effect = [
+                {"status": "COMPLETE", "results": [{"id": "deal-123", "new": False}]},
+                {},
+            ]
+            deal_id, created = await upsert_deal_and_associate(
+                MagicMock(), {"dealname": "Website enquiry conversion-123456"},
+                "conversion-123456", "lps_conversion_id", "contact-456")
+        self.assertEqual(deal_id, "deal-123")
+        self.assertFalse(created)
+
+    async def test_unique_deal_upsert_rejects_incomplete_batch(self):
+        from app import upsert_deal_and_associate
+        with patch("app.hubspot_request", new_callable=AsyncMock) as request:
+            request.return_value = {"status": "PROCESSING", "results": []}
+            with self.assertRaises(HTTPException) as caught:
+                await upsert_deal_and_associate(
+                    MagicMock(), {"dealname": "Website enquiry conversion-123456"},
+                    "conversion-123456", "lps_conversion_id", "contact-456")
+        self.assertEqual(caught.exception.status_code, 503)
+        request.assert_awaited_once()
+
     async def test_rate_limit_rejects_eleventh_request(self):
         class Client:
             host = "203.0.113.10"
