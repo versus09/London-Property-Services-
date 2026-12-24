@@ -1,6 +1,6 @@
 from __future__ import annotations
-import asyncio, logging, os, re, time
-from collections import defaultdict, deque
+import asyncio, ipaddress, logging, os, re, time
+from collections import OrderedDict, deque
 from datetime import date, datetime, timezone
 from typing import Any
 from urllib.parse import quote
@@ -25,20 +25,54 @@ app.add_middleware(CORSMiddleware, allow_origins=[ALLOWED_ORIGIN], allow_credent
 # Single instance: serializes duplicate checks. HubSpot is the system of record; no local customer-data store.
 submission_lock = asyncio.Lock()
 rate_limit_lock = asyncio.Lock()
-rate_limit_buckets: dict[str, deque[float]] = defaultdict(deque)
+# Render documents that inbound web-service traffic passes through its Cloudflare
+# edge and recommends forwarded visitor IPs instead of the socket peer. Use the
+# single-address CF-Connecting-IP value; never trust caller-supplied X-Forwarded-For.
+rate_limit_buckets: OrderedDict[str, deque[float]] = OrderedDict()
 RATE_LIMIT_REQUESTS = 10
 RATE_LIMIT_WINDOW_SECONDS = 60
+RATE_LIMIT_MAX_BUCKETS = 4096
+RATE_LIMIT_CLEANUP_INTERVAL_SECONDS = 60
+rate_limit_last_cleanup = 0.0
 MAX_REQUEST_BODY_BYTES = 65536
 TURNSTILE_ACTION = os.getenv("TURNSTILE_ACTION", "lps_enquiry")
 TURNSTILE_HOSTNAME = os.getenv("TURNSTILE_EXPECTED_HOSTNAME", "london-property-services.onrender.com")
 
+def get_rate_limit_client_ip(request: Request) -> str:
+    raw_ip = request.headers.get("cf-connecting-ip", "").strip()
+    try:
+        if not raw_ip:
+            raise ValueError("missing visitor IP")
+        return str(ipaddress.ip_address(raw_ip))
+    except ValueError:
+        # Fail closed rather than grouping all visitors under the Render proxy
+        # or accepting a spoofable X-Forwarded-For value.
+        raise HTTPException(status_code=503, detail="Client address is unavailable")
+
 async def enforce_rate_limit(request: Request) -> None:
-    # Render runs one instance. Use the ASGI client's resolved address, not a
-    # caller-supplied X-Forwarded-For header.
-    client_ip = request.client.host if request.client else "unknown"
+    global rate_limit_last_cleanup
+    client_ip = get_rate_limit_client_ip(request)
     now = time.monotonic()
     async with rate_limit_lock:
-        bucket = rate_limit_buckets[client_ip]
+        if now - rate_limit_last_cleanup >= RATE_LIMIT_CLEANUP_INTERVAL_SECONDS:
+            expired_before = now - RATE_LIMIT_WINDOW_SECONDS
+            for key in list(rate_limit_buckets):
+                bucket = rate_limit_buckets[key]
+                while bucket and bucket[0] <= expired_before:
+                    bucket.popleft()
+                if not bucket:
+                    del rate_limit_buckets[key]
+            rate_limit_last_cleanup = now
+
+        bucket = rate_limit_buckets.get(client_ip)
+        if bucket is None:
+            if len(rate_limit_buckets) >= RATE_LIMIT_MAX_BUCKETS:
+                rate_limit_buckets.popitem(last=False)
+            bucket = deque()
+            rate_limit_buckets[client_ip] = bucket
+        else:
+            rate_limit_buckets.move_to_end(client_ip)
+
         while bucket and now - bucket[0] >= RATE_LIMIT_WINDOW_SECONDS:
             bucket.popleft()
         if len(bucket) >= RATE_LIMIT_REQUESTS:
