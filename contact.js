@@ -40,14 +40,10 @@ async function getTurnstileToken() {
   if (!container) {
     container = document.createElement("div");
     container.id = "lps-turnstile-container";
-    container.setAttribute("aria-hidden", "true");
-    container.style.position = "fixed";
-    container.style.width = "1px";
-    container.style.height = "1px";
-    container.style.overflow = "hidden";
-    container.style.opacity = "0";
-    container.style.pointerEvents = "none";
-    document.body.appendChild(container);
+    container.setAttribute("aria-label", "Spam protection verification");
+    container.style.marginTop = "12px";
+    const formFrame = document.querySelector(".hs-form-frame");
+    (formFrame ? formFrame.parentElement : document.body).appendChild(container);
   }
 
   if (widgetId === undefined) {
@@ -55,7 +51,7 @@ async function getTurnstileToken() {
       sitekey: config.sitekey,
       action: config.action,
       execution: "execute",
-      appearance: "execute",
+      appearance: "interaction",
       callback: (token) => {
         if (activeTokenResolver) {
           const resolve = activeTokenResolver;
