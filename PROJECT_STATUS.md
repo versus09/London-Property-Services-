@@ -119,3 +119,31 @@ Prima di proporre qualsiasi azione:
 ## 7. Limiti del registro
 
 Questo registro è un checkpoint operativo versionato, non una sincronizzazione automatica con i servizi. I dati dinamici (deploy, variabili, PR, test, CRM) devono essere ricontrollati prima di ogni azione che dipende dal loro stato. Se il registro e il servizio reale non coincidono, prevale lo stato reale e il registro va corretto.
+
+
+## 8. Ricerca e revisione tecnica aggiuntiva — 24 dicembre 2026
+
+### Documentazione ufficiale HubSpot verificata
+
+- La documentazione HubSpot "Prevent and filter spam in form submissions" (aggiornata 22 settembre 2026) conferma che reCAPTCHA è disponibile per i form e che chi non supera/non completa il CAPTCHA non può inviare il modulo.
+- Nell'editor aggiornato, reCAPTCHA si aggiunge da Marketing > Forms > modifica form > pulsante + > Other > Security & Privacy > trascinare reCAPTCHA nel modulo > Review and update.
+- HubSpot documenta reCAPTCHA v2 (challenge visibile quando necessario) e v3 (controllo invisibile in background). La sensibilità globale si configura in Settings > Tools > Marketing > Forms > Submissions Settings, con soglia da 0.1 a 0.9.
+- La documentazione avverte che l'attivazione CAPTCHA impedisce invii effettuati tramite Submit data for a form API o altre integrazioni. Il sito attuale usa l'embed nativo HubSpot Forms V4, non invia il form tramite quell'API: la compatibilità del percorso attuale è plausibile, ma va verificata in un test reale prima di dichiararla confermata.
+- La documentazione HubSpot Forms V4 conferma gli eventi globali `on-ready`, `on-submission:success`, `on-submission:failed` e gli altri eventi di navigazione; conferma anche `getFormFromEvent` e `getConversionId` dopo l'invio riuscito.
+
+Fonti:
+- https://knowledge.hubspot.com/forms/prevent-spam-form-submissions
+- https://knowledge.hubspot.com/forms/verify-form-submissions-with-recaptcha-v3
+- https://developers.hubspot.com/docs/api-reference/latest/marketing/forms/global-form-events
+
+### Revisione statica del codice del branch tecnico
+
+- Confermato nel codice: Turnstile è eseguito nel listener `hs-form-event:on-submission:success`; quindi non blocca la creazione/aggiornamento iniziale del Contact da parte del form HubSpot.
+- Punto da correggere prima del rollout: in `contact.js`, `forwardedConversions.add(conversionId)` viene eseguito prima di ottenere il token e prima della chiamata backend. Se `getTurnstileToken()` o la richiesta fallisce e si entra nel `catch`, la conversione non viene rimossa dal Set; il tentativo non può essere ripetuto nella stessa pagina. Il catch inoltre non espone un messaggio all'utente e non registra un esito diagnostico utilizzabile. Correggere la gestione retry/error/reset prima del rollout.
+- Il codice server verifica correttamente `success`, hostname e action nella risposta Siteverify e fallisce in modo chiuso se manca il secret.
+- Il codice richiede `TURNSTILE_SITE_KEY` su `/security-config` e `/readyz`; `TURNSTILE_SECRET_KEY` è richiesto da Siteverify e readiness. `TURNSTILE_EXPECTED_HOSTNAME` e `TURNSTILE_ACTION` hanno default espliciti nel codice: non sono obbligatori se si accettano esattamente quei default.
+- La revisione è statica dei file, non un test end-to-end.
+
+### Decisione tecnica proposta (non ancora applicata)
+
+Valutare l'attivazione di HubSpot reCAPTCHA nativo sul form esistente, preferibilmente v3 per ridurre l'attrito utente, mantenendo la verifica Turnstile backend come secondo livello per la creazione Deal. La scelta v2/v3 e l'attivazione effettiva richiedono verifica nel form editor e test reale; nessuna modifica HubSpot è stata effettuata in questa sessione.
