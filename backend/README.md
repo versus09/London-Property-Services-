@@ -9,6 +9,7 @@ Receives the successful-submission event from the existing HubSpot Forms V4 embe
 - Start: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 - Health check: `/healthz`
 - Required secret: `HUBSPOT_SERVICE_KEY` (set only in Render Environment; never commit it or expose it in browser code)
+- Required CRM schema prerequisite for this branch's idempotent Deal flow: a Deal text property named `lps_conversion_id` with `hasUniqueValue: true`. It is not created automatically by this service. The property must exist before deploying this branch; otherwise HubSpot will reject the upsert.
 - Optional: `ALLOWED_ORIGIN` (defaults to the production static-site origin)
 - Required for intake: `TURNSTILE_SITE_KEY` (public widget key) and `TURNSTILE_SECRET_KEY` (private Siteverify secret; never expose in browser code)
 - Optional: `TURNSTILE_EXPECTED_HOSTNAME` (defaults to `london-property-services.onrender.com`) and `TURNSTILE_ACTION` (defaults to `lps_enquiry`)
@@ -21,7 +22,7 @@ Receives the successful-submission event from the existing HubSpot Forms V4 embe
 ## Data handling
 HubSpot is the system of record. This service does not persist customer data on Render's filesystem or in a separate database. It retrieves the contact created by the native HubSpot form, creates a Deal associated with that contact, and stores the enquiry details in the Deal description plus existing Deal properties where values map to the portal's existing options.
 
-The conversion ID is included in the Deal name and checked before creation. Requests are serialized within the single service instance to make retries idempotent. Do not scale to multiple instances without moving this lock to a shared store or adding a unique HubSpot property.
+The conversion ID is stored in the unique Deal property `lps_conversion_id`. The backend uses HubSpot's batch upsert endpoint to create or update exactly the Deal identified by that unique value, then applies the default Deal-to-Contact association with a PUT request. If association fails, a retry upserts the same Deal and retries the association. HubSpot's unique property is the cross-instance duplicate guard; the in-process lock remains useful to serialize contact lookup and local work but is not the uniqueness guarantee.
 
 The Turnstile check occurs after HubSpot Forms V4 emits its successful-submission event. It protects the backend endpoint and Deal creation, but does not prevent HubSpot from creating/updating the Contact first. Enable HubSpot's native spam protection separately in the form settings before public rollout.
 
