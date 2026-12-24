@@ -179,15 +179,19 @@ async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **k
 async def limit_intake_body(request: Request, call_next):
     if request.url.path == "/api/hubspot/form-submission" and request.method == "POST":
         raw_length = request.headers.get("content-length")
-        if raw_length:
-            try:
-                if int(raw_length) > MAX_REQUEST_BODY_BYTES:
-                    return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
-            except ValueError:
-                return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
-        body = await request.body()
-        if len(body) > MAX_REQUEST_BODY_BYTES:
+        if raw_length is None:
+            return JSONResponse(status_code=411, content={"detail": "Content-Length is required"})
+        try:
+            declared_length = int(raw_length)
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
+        if declared_length < 0:
+            return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
+        if declared_length > MAX_REQUEST_BODY_BYTES:
             return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
+        body = await request.body()
+        if len(body) != declared_length:
+            return JSONResponse(status_code=400, content={"detail": "Content length mismatch"})
     return await call_next(request)
 
 @app.get("/security-config")
