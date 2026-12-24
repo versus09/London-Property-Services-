@@ -20,6 +20,10 @@ function loadTurnstileScript() {
       script.onload = resolve;
       script.onerror = () => reject(new Error("Turnstile could not be loaded"));
       document.head.appendChild(script);
+    }).catch((error) => {
+      turnstileScriptPromise = undefined;
+      throw error;
+    });
     });
   }
   return turnstileScriptPromise;
@@ -31,6 +35,10 @@ async function getTurnstileToken() {
       .then((response) => {
         if (!response.ok) throw new Error("Anti-spam verification is not configured");
         return response.json();
+      })
+      .catch((error) => {
+        turnstileConfigPromise = undefined;
+        throw error;
       });
   }
   const config = await turnstileConfigPromise;
