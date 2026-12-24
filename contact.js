@@ -8,7 +8,7 @@ let turnstileConfigPromise;
 let turnstileScriptPromise;
 let widgetId;
 let activeTokenHandlers;
-let turnstileTokenQueue = Promise.resolve();
+let submissionQueue = Promise.resolve();
 
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
@@ -100,15 +100,7 @@ async function requestTurnstileToken() {
 }
 
 
-function getTurnstileToken() {
-  // Turnstile exposes one widget callback at a time. Serialize executions so
-  // concurrent HubSpot success events cannot overwrite the active resolver.
-  const tokenPromise = turnstileTokenQueue.then(() => requestTurnstileToken());
-  turnstileTokenQueue = tokenPromise.catch(() => {});
-  return tokenPromise;
-}
-
-window.addEventListener("hs-form-event:on-submission:success", async (event) => {
+async function forwardSuccessfulSubmission(event) {
   let conversionId;
   let shouldResetTurnstile = false;
   try {
@@ -149,6 +141,13 @@ window.addEventListener("hs-form-event:on-submission:success", async (event) => 
       }
     }
   }
+}
+
+window.addEventListener("hs-form-event:on-submission:success", (event) => {
+  // Serialize the complete Turnstile + backend transaction, not only token
+  // acquisition. This prevents a later reset from invalidating another token.
+  const task = submissionQueue.then(() => forwardSuccessfulSubmission(event));
+  submissionQueue = task.catch(() => {});
 });
 
 document.addEventListener("DOMContentLoaded", () => {
