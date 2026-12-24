@@ -243,16 +243,64 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
                 await verify_turnstile("dummy-token")
         self.assertEqual(caught.exception.status_code, 503)
 
-    async def test_rate_limit_rejects_eleventh_request(self):
-        class Client:
-            host = "203.0.113.10"
+    async def test_rate_limit_rejects_eleventh_request_for_same_visitor(self):
         class Request:
-            client = Client()
+            headers = {"cf-connecting-ip": "203.0.113.10"}
         for _ in range(10):
             await enforce_rate_limit(Request())
         with self.assertRaises(HTTPException) as caught:
             await enforce_rate_limit(Request())
         self.assertEqual(caught.exception.status_code, 429)
+
+    async def test_rate_limit_ignores_spoofed_x_forwarded_for(self):
+        class Request:
+            headers = {
+                "cf-connecting-ip": "203.0.113.10",
+                "x-forwarded-for": "198.51.100.99",
+            }
+        for _ in range(10):
+            await enforce_rate_limit(Request())
+        with self.assertRaises(HTTPException) as caught:
+            await enforce_rate_limit(Request())
+        self.assertEqual(caught.exception.status_code, 429)
+        self.assertIn("203.0.113.10", rate_limit_buckets)
+        self.assertNotIn("198.51.100.99", rate_limit_buckets)
+
+    async def test_rate_limit_fails_closed_when_visitor_ip_header_missing_or_invalid(self):
+        for headers in ({}, {"cf-connecting-ip": "not-an-ip"},
+                        {"cf-connecting-ip": "203.0.113.10, 198.51.100.1"}):
+            class Request:
+                pass
+            request = Request()
+            request.headers = headers
+            with self.assertRaises(HTTPException) as caught:
+                await enforce_rate_limit(request)
+            self.assertEqual(caught.exception.status_code, 503)
+
+    async def test_rate_limit_cleans_expired_buckets(self):
+        from collections import deque
+        from unittest.mock import patch
+        import app as app_module
+        app_module.rate_limit_buckets["198.51.100.20"] = deque([1.0])
+        app_module.rate_limit_last_cleanup = 0.0
+        class Request:
+            headers = {"cf-connecting-ip": "203.0.113.10"}
+        with patch("app.time.monotonic", return_value=1000.0):
+            await enforce_rate_limit(Request())
+        self.assertNotIn("198.51.100.20", rate_limit_buckets)
+
+    async def test_rate_limit_bucket_count_is_bounded(self):
+        import app as app_module
+        app_module.RATE_LIMIT_MAX_BUCKETS = 2
+        try:
+            for ip in ("203.0.113.1", "203.0.113.2", "203.0.113.3"):
+                class Request:
+                    headers = {"cf-connecting-ip": ip}
+                await enforce_rate_limit(Request())
+            self.assertLessEqual(len(rate_limit_buckets), 2)
+            self.assertIn("203.0.113.3", rate_limit_buckets)
+        finally:
+            app_module.RATE_LIMIT_MAX_BUCKETS = 4096
 
 if __name__ == "__main__":
     unittest.main()
