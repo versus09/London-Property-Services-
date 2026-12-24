@@ -289,3 +289,15 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Revisione statica aggiuntiva: i test esistenti coprono token obbligatorio, secret mancante (fail-closed), hostname non valido, token verificato con hostname/action corrispondenti e limite di 10 richieste. Non coprono ancora in modo esplicito action errata, errore/timeout di Siteverify, limite dimensione body, né retry browser dopo token consumato o fallimento backend.
 - Punto da approfondire prima del rollout: nel frontend il widget Turnstile viene resettato soltanto dopo una risposta backend positiva. Se Siteverify ha già consumato il token ma il backend fallisce successivamente, il retry deve ottenere un nuovo token tramite un reset controllato del widget. Verificare il comportamento e aggiungere test mirati prima di dichiarare robusto il retry end-to-end.
 - Nessuna chiamata di scrittura CRM, nessun deploy e nessuna modifica alle variabili Render sono stati effettuati.
+
+
+## 17. Turnstile single-use token retry correction — 24 dicembre 2026
+
+- Documentazione ufficiale Cloudflare consultata: i token Turnstile sono monouso e validi per cinque minuti; se la pagina resta attiva dopo un tentativo, il widget va resettato per ottenere un nuovo token. Riferimenti: `https://developers.cloudflare.com/turnstile/spin/` e `https://developers.cloudflare.com/turnstile/get-started/server-side-validation/`.
+- Revisione del frontend aveva rilevato che il widget veniva resettato soltanto dopo una risposta backend positiva. Se Siteverify aveva già consumato il token e il backend falliva successivamente, il retry poteva non ottenere un token nuovo.
+- Modifica applicata esclusivamente al branch `security/hubspot-intake-hardening`: reset del widget nel blocco `finally` dopo ogni tentativo inoltrato, sia positivo sia fallito; introdotto `shouldResetTurnstile` per evitare reset su eventi HubSpot non pertinenti o conversioni duplicate.
+- Commit: `519cb8efcee7964e6a24d271fb54d967d89ce984` (prima implementazione del reset), seguito dal commit `e4962d9e3d030c8a6c9c602df895f3e88a8a8bc8` (guardia per limitare il reset ai tentativi effettivamente gestiti).
+- Il file `contact.js` è stato riletto da GitHub dopo la modifica e mostra il reset condizionato nel `finally`.
+- GitHub Actions per il commit finale `e4962d9e`: run #33, ID `51676089081`, stato **queued** al controllo. Non dichiarare ancora superato il controllo Node/CI su questa modifica.
+- La PR #1 è stata riletta: aperta, draft, non merged; head aggiornato a `e4962d9e`, base invariata `integration/hubspot-intake`.
+- Nessun deploy, merge, modifica delle variabili Render o scrittura HubSpot eseguiti.
