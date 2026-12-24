@@ -166,19 +166,32 @@ def build_deal_properties(values: dict[str, str], conversion_id: str) -> dict[st
 async def upsert_deal_and_associate(client: httpx.AsyncClient, deal_props: dict[str, str],
                                    conversion_id: str, id_property: str, contact_id: str) -> tuple[str, bool]:
     # HubSpot's unique-property upsert is the atomic create-or-update primitive.
-    upserted = await hubspot_request(client, "POST",
-        f"/crm/objects/{API_VERSION}/0-3/batch/upsert",
-        json={"inputs": [{"id": conversion_id, "idProperty": id_property, "properties": deal_props}]})
-    if upserted.get("status") != "COMPLETE":
-        raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
-    results = upserted.get("results") or []
-    if len(results) != 1 or not results[0].get("id") or not isinstance(results[0].get("new"), bool):
-        raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
-    deal_id = str(results[0]["id"])
-    # If linking fails, retrying upsert returns the same Deal and retries this association.
-    await hubspot_request(client, "PUT",
-        f"/crm/objects/{API_VERSION}/deals/{deal_id}/associations/default/contacts/{contact_id}")
-    return deal_id, results[0]["new"]
+    first_created: bool | None = None
+    deal_id: str | None = None
+    for attempt in range(2):
+        upserted = await hubspot_request(client, "POST",
+            f"/crm/objects/{API_VERSION}/0-3/batch/upsert",
+            json={"inputs": [{"id": conversion_id, "idProperty": id_property, "properties": deal_props}]})
+        if upserted.get("status") != "COMPLETE":
+            raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
+        results = upserted.get("results") or []
+        if len(results) != 1 or not results[0].get("id") or not isinstance(results[0].get("new"), bool):
+            raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry record; retry required")
+        current_deal_id = str(results[0]["id"])
+        if deal_id is not None and current_deal_id != deal_id:
+            raise HTTPException(status_code=503, detail="CRM returned an inconsistent enquiry record; retry required")
+        deal_id = current_deal_id
+        if first_created is None:
+            first_created = results[0]["new"]
+        try:
+            await hubspot_request(client, "PUT",
+                f"/crm/objects/{API_VERSION}/deals/{deal_id}/associations/default/contacts/{contact_id}")
+            return deal_id, first_created
+        except HTTPException:
+            if attempt == 1:
+                raise
+            # Re-upsert the same unique conversion key, then retry the association once.
+    raise HTTPException(status_code=503, detail="CRM could not confirm the enquiry association; retry required")
 
 
 async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
