@@ -558,3 +558,43 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - Nota documentale: la pagina ufficiale HubSpot Service Keys indica che gli scope sono selezionati nella pagina della chiave e possono essere modificati in seguito; la chiave va usata come Bearer token e non va condivisa. Scope runtime minimi identificati dal codice: `crm.objects.contacts.read` e `crm.objects.deals.write`. Per creare la proprietà via API si aggiunge `crm.schemas.deals.write`; per il runtime, dopo la creazione, non serve.
 - La documentazione ufficiale Associations v2026-09 conferma la forma PUT usata dal codice per l'associazione Deal → Contact. La documentazione Properties conferma che una proprietà univoca può essere creata con `hasUniqueValue=true`, tipo `string` e campo testo, e che il flag non è modificabile dopo.
 - Fonti aggiornate: https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/account-service-keys ; https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/scopes ; https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide ; https://developers.hubspot.com/docs/api-reference/legacy/crm/properties/guide ; https://developers.hubspot.com/changelog/crm-api-write-validation-enforcement
+
+
+## 32. Verifica requisiti obbligatori Deal e API delle regole di validazione — 24 dicembre 2026
+
+### Requisiti standard Deal — confronto codice/documentazione
+- La guida ufficiale HubSpot 2026-09 elenca come proprietà standard obbligatorie per creare un Deal: `dealname`, `dealstage`, `pipeline`.
+- Il codice `build_deal_properties()` assegna sempre `dealname` (formato `Website enquiry {conversionId}`), `dealstage=appointmentscheduled` e `pipeline=default`.
+- Il portale collegato conferma che la pipeline `default` e la fase `appointmentscheduled` esistono.
+- Conclusione: il payload copre i tre requisiti standard documentati. Questo non esclude requisiti aggiuntivi configurati dall'amministratore del portale.
+
+### Validazioni personalizzate
+- La documentazione API conferma che le regole di validazione delle proprietà sono consultabili tramite:
+  - `GET /crm/property-validations/2026-09/0-3` per tutte le proprietà Deal con regole di validazione.
+  - `GET /crm/property-validations/2026-09/0-3/{propertyName}` per le regole di una proprietà.
+- Queste API riguardano regole di formato/valore delle proprietà (es. lunghezza, caratteri ammessi, intervalli date/numeri). Non sono la stessa cosa delle impostazioni amministrative di creazione record che rendono proprietà obbligatorie.
+- La guida Using Object APIs rinvia anche alla pagina Settings → Objects → Deals → Create Record per i campi obbligatori configurati dall'amministratore. Non è emerso uno strumento connesso read-only che esponga queste impostazioni specifiche.
+- La documentazione indica inoltre che l'API 2026-09 applica i requisiti di creazione e le proprietà condizionalmente obbligatorie alle scritture API. Le associazioni obbligatorie sono invece attualmente applicate solo nella UI, non nelle API pubbliche.
+
+### Scope e limite operativo
+- Confermati nella documentazione scope runtime minimi: `crm.objects.contacts.read` e `crm.objects.deals.write`.
+- Per leggere le definizioni/validazioni schema via API: `crm.schemas.deals.read` e, se la documentazione endpoint lo richiede, lo scope specifico della Property Validations API va controllato nella sezione Required Scopes dell'endpoint.
+- Il connettore HubSpot non espone un'azione generica per eseguire GET arbitrari verso le API con la Service Key di Render; Render espone solo la presenza del nome variabile, non il contenuto né gli scope.
+- Quindi non è possibile verificare in modo non invasivo le validazioni effettive del portale o gli scope della Service Key tramite gli strumenti attualmente collegati. Non inviare il token in chat.
+
+### Verifica codice idempotenza
+- Il codice assegna `deal_props[id_property] = payload.conversionId`, poi invia il medesimo valore in `id`, `idProperty` e nella proprietà inclusa nel payload batch upsert. Questo è coerente con il pattern di upsert per proprietà univoca documentato da HubSpot.
+- La risposta attesa dal codice richiede `status=COMPLETE`, esattamente un risultato, un `id` e un boolean `new`. La guida narrativa ufficiale consultata documenta status e results, ma non fornisce nel testo aperto uno schema esplicito del campo `new`; il relativo response schema va confrontato con l'OpenAPI ufficiale prima di considerare questo dettaglio definitivamente verificato. Non modificare il controllo finché non è stata verificata la specifica ufficiale.
+
+### Stato aggiornato
+- Campi standard obbligatori Deal: **payload copre tutti e tre, verifica statica completata**.
+- Campi condizionali e impostazioni Create Record del portale: **non verificabili dal connettore attuale; richiedono UI HubSpot o API con credenziali/scope appropriati**.
+- Regole di validazione proprietà: **endpoint GET documentato; non eseguito sul portale**.
+- Proprietà idempotente `lps_conversion_id`: **ancora assente**.
+- Nessuna modifica HubSpot, Render, merge o deploy.
+
+### Fonti ufficiali
+- HubSpot Using Object APIs (richiesti dealname/dealstage/pipeline, validation enforcement e upsert): https://hubspot.mintlify.io/docs/api-reference/latest/crm/using-object-apis
+- HubSpot Property Validations API: https://developers.hubspot.com/docs/api-reference/latest/crm/property-validations/guide
+- HubSpot API write validation changelog: https://developers.hubspot.com/changelog/crm-api-write-validation-enforcement
+- HubSpot Service Keys: https://hubspot.mintlify.io/docs/apps/developer-platform/build-apps/authentication/account-service-keys
