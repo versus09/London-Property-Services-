@@ -241,6 +241,11 @@ async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **k
         logger.error("HubSpot API error status=%s path=%s", response.status_code, path)
         if response.status_code == 404: raise HTTPException(status_code=404, detail="CRM record not found")
         if response.status_code in (401, 403): raise HTTPException(status_code=502, detail="CRM authorization failed")
+        if response.status_code == 400:
+            # HubSpot 2026-09 enforces portal-required and conditional properties on API writes.
+            # Do not expose upstream response bodies, which may contain submitted customer data.
+            raise HTTPException(status_code=422,
+                                detail="CRM rejected the enquiry data; check required Deal properties and portal validation rules")
         if response.status_code == 429: raise HTTPException(status_code=503, detail="CRM is temporarily rate limited")
         raise HTTPException(status_code=502, detail="CRM could not save the enquiry")
     if response.status_code == 204 or not response.content: return {}
