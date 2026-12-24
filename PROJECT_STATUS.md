@@ -97,7 +97,7 @@ Controllo eseguito direttamente sul servizio Render `srv-dcm48o6gekts738bnj30` i
 
 Queste sono attività residue, non istruzioni da ripetere automaticamente all'utente.
 
-1. **Ricerca/decisione antispam HubSpot:** verificare le opzioni native disponibili e scegliere una protezione che agisca prima o durante la creazione del Contact. Non modificare HubSpot senza autorizzazione.
+1. **Verifica configurazione antispam HubSpot:** la ricerca su protezione nativa/reCAPTCHA è già stata svolta e non va ripetuta come nuova attività. Resta da verificare soltanto se sia effettivamente attiva sul form, perché la ricerca documentale non prova l'avvenuta configurazione.
 2. **Preparazione configurazione Turnstile:** stabilire valori e requisiti completi delle variabili richieste dal codice del branch tecnico, inclusi eventuali `TURNSTILE_EXPECTED_HOSTNAME` e `TURNSTILE_ACTION` indicati nella PR. Verificare il codice effettivo prima di definire la lista finale.
 3. **Configurazione Render:** le variabili Turnstile non risultano presenti al controllo del 24/12. L'utente non deve reinserirle alla cieca: prima di ogni richiesta rifare una verifica dei nomi presenti. Non chiedere mai la secret in chat.
 4. **Revisione tecnica PR:** verificare che codice, README, test e configurazione siano coerenti; in particolare ordine degli eventi HubSpot, gestione token e sicurezza.
@@ -116,9 +116,11 @@ Prima di proporre qualsiasi azione:
 7. Dopo il lavoro, aggiornare questo file con data, stato, identificativi di commit/deploy/run e risultati.
 8. Non dichiarare "completato", "risolto", "live" o "verificato" senza evidenza corrispondente.
 
-## 7. Limiti del registro
+## 7. Limiti e qualità delle evidenze
 
-Questo registro è un checkpoint operativo versionato, non una sincronizzazione automatica con i servizi. I dati dinamici (deploy, variabili, PR, test, CRM) devono essere ricontrollati prima di ogni azione che dipende dal loro stato. Se il registro e il servizio reale non coincidono, prevale lo stato reale e il registro va corretto.
+Questo registro è un documento storico-operativo versionato, non una sincronizzazione automatica con i servizi. I dati dinamici (deploy, variabili, PR, test, CRM) devono essere ricontrollati prima di ogni azione che dipende dal loro stato. Se il registro e il servizio reale non coincidono, prevale lo stato reale e il registro va corretto.
+
+Le voci storiche qui sotto derivano dalle conversazioni recuperate e dai controlli tecnici disponibili. Quando non esiste una prova diretta (log, commit, deploy, schermata o test ripetibile), la voce è marcata come riferita/dichiarata o non verificata. Il registro non può garantire di contenere conversazioni non recuperabili o attività senza evidenza: eventuali lacune devono essere dichiarate, non colmate con supposizioni.
 
 
 ## 8. Ricerca e revisione tecnica aggiuntiva — 24 dicembre 2026
@@ -147,3 +149,64 @@ Fonti:
 ### Decisione tecnica proposta (non ancora applicata)
 
 Valutare l'attivazione di HubSpot reCAPTCHA nativo sul form esistente, preferibilmente v3 per ridurre l'attrito utente, mantenendo la verifica Turnstile backend come secondo livello per la creazione Deal. La scelta v2/v3 e l'attivazione effettiva richiedono verifica nel form editor e test reale; nessuna modifica HubSpot è stata effettuata in questa sessione.
+
+
+## 9. Cronologia decisioni e interventi recuperati — 22–24 dicembre 2026
+
+Questa sezione registra attività già svolte o discusse nelle conversazioni precedenti. Non sono nuove ricerche né istruzioni a ripetere configurazioni. Le date sono quelle delle conversazioni recuperate.
+
+### 22 dicembre 2026 — avvio/verifica HubSpot e requisiti del modulo
+
+- Inizialmente l'utente ha chiesto di verificare l'esistenza dell'account HubSpot prima di crearne uno nuovo. Era presente un'e-mail di verifica Gmail del 19/12/2026, ma questa da sola non dimostrava che l'account fosse stato completato; HubSpot inizialmente mostrava che non risultava un account.
+- Successivamente è stata guidata la creazione/accesso al workspace HubSpot. Il portale identificato nelle conversazioni è **London Property Services**, Portal ID **150048872**, dominio **london-property-services.onrender.com**. Il piano Free è stato riferito come confermato nella schermata dell'account; non risultano decisioni di acquistare piani a pagamento.
+- È stato definito il modulo commerciale previsto, denominato **“London Property Services – Customer Enquiry”**. I campi iniziali discussi erano nome, email, telefono, tipo cliente, servizio richiesto, postcode dell'immobile e descrizione del lavoro. In seguito i requisiti sono stati ampliati: tipo di immobile/cliente, dimensioni, data richiesta e distinzione tra intervento singolo o continuativo.
+- La creazione del modulo completo fu inizialmente sospesa in attesa di verificare le capacità del piano gratuito. Una successiva indicazione di creare un form standard embedded non costituisce prova che tutti i campi siano stati creati o pubblicati.
+
+### 23 dicembre 2026 — Gmail, CRM, modulo e test reali
+
+- L'utente ha riferito di aver creato l'indirizzo aziendale **londonpropertyservicesw.uk@gmail.com** e completato il collegamento a HubSpot. Il collegamento è stato dichiarato completato; il test dell'intero ciclo di invio, risposta e registrazione automatica nello storico CRM non è stato confermato.
+- Era stato pianificato un test email da HubSpot verso **codreanuvasile@gmail.com**, con risposta da Gmail e successiva verifica della registrazione nello storico HubSpot. La selezione del destinatario non è stata confermata con certezza nelle conversazioni recuperate. Quindi invio, risposta e logging automatico restano **non verificati**.
+- È stato eseguito un test controllato di scrittura sul CRM, autorizzato dall'utente: creazione del contatto **“TEST CHATGPT HUBSPOT”**. La creazione è fallita perché HubSpot richiedeva il campo `hs_legal_basis`; il risultato registrato è che **nessun contatto di test è stato creato**. Non è stato ripetuto il tentativo e non sono stati modificati contatti esistenti.
+- È stato inoltre verificato un test reale del modulo **“Request a Quote”** pubblicato sul sito Render: invio dal sito, contatto aggiornato in HubSpot e notifica email ricevuta. In quel momento il modulo aveva soltanto nome, cognome ed email. La decisione conseguente è stata sostituire quel modulo essenziale con un modulo commerciale più completo, mantenendo l'architettura sito Render + HubSpot. La modifica completa non risultava ancora pubblicata nel momento del checkpoint recuperato.
+- È stato identificato che il form sul sito era un **embed HubSpot**, non un form HTML locale. Le API/connettore CRM possono aggiornare proprietà e record ma non aggiungere campi al modulo embedded: per i nuovi campi è necessario intervenire nella definizione del form, non tentare di aggiungerli con l'API V4.
+
+### 23 dicembre 2026 — limiti Forms V4, ricerca Fillout e antispam già studiati
+
+- Ricerca già svolta sulla documentazione **HubSpot Forms V4 / Global Form Events**: eventi documentati tra cui `on-ready`, `on-submission:success`, `on-submission:failed` e navigazione; API disponibili includono recupero del form dall'evento, conversion ID, redirect URL, impostazione di valori su campi già presenti e metadati extra. La API non permette di aggiungere nuovi campi al form embedded. Questa conclusione è già acquisita e non va ripresentata come nuova scoperta.
+- **Fillout** è già stato ricercato come integrazione/alternativa per form collegati a HubSpot. Le informazioni raccolte indicavano creazione/aggiornamento contatti, mapping delle risposte su proprietà HubSpot, aggiornamento del contatto quando l'email coincide, form embedded e logica condizionale; piano gratuito indicato con limite di 1.000 risposte al mese. È una ricerca già effettuata, non una nuova proposta. Non risulta un'implementazione Fillout.
+- La protezione antispam nativa HubSpot / reCAPTCHA è già stata ricercata e discussa più volte, inclusa la documentazione e le modalità v2/v3. **Non ripetere questa ricerca come attività nuova.** La ricerca documentale non prova però che reCAPTCHA sia stato effettivamente inserito/attivato nel form del portale.
+- Vincolo tecnico già identificato: il CAPTCHA HubSpot può interferire con invii effettuati tramite la Submit data for a form API o altre integrazioni. Il percorso del sito è un embed HubSpot Forms V4; la compatibilità operativa deve essere considerata non confermata fino a un test reale dopo un'eventuale configurazione.
+
+### 23 dicembre 2026 — connettore HubSpot e credenziali backend
+
+- Il connettore HubSpot è stato disconnesso/ricollegato e reinstallato nel corso dei tentativi di risoluzione. I controlli mostravano che la verifica degli scope OAuth restava vuota (`granted_scopes: []`), nonostante alcune letture CRM funzionassero. Non dichiarare risolto il problema dei permessi di scrittura.
+- È stato preparato/inviato un messaggio a OpenAI Support per il problema di registrazione degli scope OAuth. La risposta del supporto, con riferimento pratica **23940648**, non ha confermato una procedura di reset o riparazione lato Support; ha indicato di mantenere la connessione esistente e usare le operazioni di lettura funzionanti, eseguendo le modifiche direttamente in HubSpot. Nessun reset è stato effettuato.
+- È stata proposta la creazione di una HubSpot Service Key per l'integrazione backend e l'impostazione della variabile Render `HUBSPOT_SERVICE_KEY`. Il successivo controllo Render ha rilevato il nome variabile presente; non registrare mai il valore segreto nel repository o in questo documento.
+
+### 24 dicembre 2026 — hardening Turnstile e stato tecnico
+
+- È stato creato il branch `security/hubspot-intake-hardening` e aperta la PR draft #1 verso `integration/hubspot-intake`. Il lavoro comprende verifica Turnstile server-side tramite Siteverify, controlli di hostname/action, rifiuto in assenza del secret, rate limit, limite dimensione body, token inviato dal browser dopo il successo del form HubSpot e test automatici.
+- Il widget Cloudflare Turnstile è stato creato dall'utente per hostname `london-property-services.onrender.com`, modalità Managed. La chiave pubblica è stata condivisa nella conversazione; la secret non è stata condivisa in chat e non deve essere richiesta. Al controllo Render del 24/12, le variabili `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY` risultavano assenti.
+- GitHub Actions run #8, ID `51659537641`, è stato verificato con esito success: test backend e controllo sintassi JavaScript superati. Questo non equivale a test end-to-end browser/CRM.
+- Il servizio backend Render è rimasto collegato al branch `integration/hubspot-intake`; il branch tecnico non è stato unito né deployato. La PR resta draft e non merged.
+- Revisione statica successiva: nel file `contact.js`, la conversione viene aggiunta a `forwardedConversions` prima del recupero token e della chiamata backend; se una delle due operazioni fallisce, il Set può impedire il retry nella stessa pagina. È un difetto da correggere prima del rollout. Il controllo è statico, non un test runtime.
+
+## 10. Decisioni consolidate e non ripetere
+
+1. Non ripetere la ricerca HubSpot reCAPTCHA/native spam protection, Forms V4 o Fillout come se non fosse mai stata fatta. Se si riprende il tema, partire dal risultato già acquisito e verificare solo lo stato di configurazione o una specifica lacuna.
+2. Non tentare di aggiungere campi al form embedded via Forms V4 API: il limite è già stato identificato. I campi devono essere definiti nel form HubSpot o tramite una soluzione di form separata già valutata.
+3. Il test reale del modulo Request a Quote con nome/cognome/email e notifica ricevuta è già stato eseguito; non va ripetuto come test iniziale. Il modulo completo richiesto resta una modifica distinta, non risultava pubblicata al checkpoint.
+4. Il test di creazione contatto API “TEST CHATGPT HUBSPOT” è fallito per `hs_legal_basis`; nessun contatto è stato creato. Non ripetere la creazione o modificare record senza nuova autorizzazione.
+5. Il problema OAuth del connettore HubSpot non è stato risolto: scope vuoti nonostante alcune letture funzionanti. Non ripetere cicli di disconnessione/riconnessione senza una nuova diagnosi tecnica.
+6. Fillout è stato studiato ma non implementato.
+7. Il branch di hardening Turnstile e la PR sono lavoro tecnico separato e non sono live. Non fare merge, cambiare branch Render o deployare senza autorizzazione esplicita.
+8. Nessuna credenziale segreta deve essere riportata in questo registro, in chat o nei file versionati.
+
+## 11. Lacune residue della ricostruzione storica
+
+- La cronologia sopra è la ricostruzione più completa ottenuta dalle conversazioni recuperabili in questa sessione e dai controlli GitHub/Render già registrati; **non è possibile garantire che rappresenti ogni singolo messaggio o click storico**.
+- Non è stata recuperata una prova diretta che reCAPTCHA nativo sia stato attivato sul form.
+- Non è stata recuperata una prova diretta del test email completo HubSpot → Gmail → risposta → timeline CRM.
+- Non è stata recuperata una prova della pubblicazione del modulo commerciale completo con tutti i campi richiesti.
+- Non è stata recuperata prova di implementazione o uso live di Fillout.
+- Per ogni nuova sessione, le voci dinamiche devono essere verificate nuovamente; le decisioni e ricerche storiche non devono essere rifatte senza motivo.
