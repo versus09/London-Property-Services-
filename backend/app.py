@@ -1,11 +1,13 @@
 from __future__ import annotations
-import asyncio, logging, os, re
+import asyncio, logging, os, re, time
+from collections import defaultdict, deque
 from datetime import date, datetime, timezone
 from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
@@ -22,6 +24,48 @@ app.add_middleware(CORSMiddleware, allow_origins=[ALLOWED_ORIGIN], allow_credent
                    allow_methods=["POST", "OPTIONS", "GET"], allow_headers=["Content-Type"], max_age=600)
 # Single instance: serializes duplicate checks. HubSpot is the system of record; no local customer-data store.
 submission_lock = asyncio.Lock()
+rate_limit_lock = asyncio.Lock()
+rate_limit_buckets: dict[str, deque[float]] = defaultdict(deque)
+RATE_LIMIT_REQUESTS = 10
+RATE_LIMIT_WINDOW_SECONDS = 60
+MAX_REQUEST_BODY_BYTES = 65536
+TURNSTILE_ACTION = os.getenv("TURNSTILE_ACTION", "lps_enquiry")
+TURNSTILE_HOSTNAME = os.getenv("TURNSTILE_EXPECTED_HOSTNAME", "london-property-services.onrender.com")
+
+async def enforce_rate_limit(request: Request) -> None:
+    # Render runs one instance. Use the ASGI client's resolved address, not a
+    # caller-supplied X-Forwarded-For header.
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    async with rate_limit_lock:
+        bucket = rate_limit_buckets[client_ip]
+        while bucket and now - bucket[0] >= RATE_LIMIT_WINDOW_SECONDS:
+            bucket.popleft()
+        if len(bucket) >= RATE_LIMIT_REQUESTS:
+            raise HTTPException(status_code=429, detail="Too many submissions; try again later")
+        bucket.append(now)
+
+async def verify_turnstile(token: str) -> None:
+    secret = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Anti-spam verification is not configured")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0)) as client:
+            response = await client.post(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data={"secret": secret, "response": token},
+            )
+            response.raise_for_status()
+            result = response.json()
+    except (httpx.HTTPError, ValueError):
+        logger.error("Turnstile verification service unavailable")
+        raise HTTPException(status_code=503, detail="Anti-spam verification is temporarily unavailable")
+    if (
+        result.get("success") is not True
+        or result.get("hostname") != TURNSTILE_HOSTNAME
+        or result.get("action") != TURNSTILE_ACTION
+    ):
+        raise HTTPException(status_code=403, detail="Anti-spam verification failed")
 
 class FieldValue(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -38,7 +82,8 @@ class FieldValue(BaseModel):
 class Submission(BaseModel):
     formId: str = Field(min_length=1, max_length=100)
     conversionId: str = Field(min_length=8, max_length=100)
-    fields: list[FieldValue] = Field(min_length=1, max_length=80)
+    fields: list[FieldValue] = Field(min_length=1, max_length=40)
+    turnstileToken: str = Field(min_length=1, max_length=2048)
 
 def normalise_name(name: str) -> str:
     return name.rsplit("/", 1)[-1].strip().lower().replace("-", "_")
@@ -130,6 +175,25 @@ async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **k
     if response.status_code == 204 or not response.content: return {}
     return response.json()
 
+@app.middleware("http")
+async def limit_intake_body(request: Request, call_next):
+    if request.url.path == "/api/hubspot/form-submission" and request.method == "POST":
+        raw_length = request.headers.get("content-length")
+        if raw_length:
+            try:
+                if int(raw_length) > MAX_REQUEST_BODY_BYTES:
+                    return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
+            except ValueError:
+                return JSONResponse(status_code=400, content={"detail": "Invalid content length"})
+    return await call_next(request)
+
+@app.get("/security-config")
+async def security_config():
+    sitekey = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+    if not sitekey:
+        raise HTTPException(status_code=503, detail="Anti-spam verification is not configured")
+    return {"sitekey": sitekey, "action": TURNSTILE_ACTION}
+
 @app.get("/healthz")
 async def healthz(): return {"status": "ok", "service": "lps-hubspot-intake"}
 
@@ -146,6 +210,8 @@ async def receive_submission(payload: Submission, request: Request):
     if payload.formId != FORM_ID: raise HTTPException(status_code=404, detail="Unknown form")
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}", payload.conversionId):
         raise HTTPException(status_code=422, detail="Invalid conversion identifier")
+    await enforce_rate_limit(request)
+    await verify_turnstile(payload.turnstileToken)
     values = parse_fields(payload.fields)
     email = first(values, "email").lower()
     if not email or "@" not in email or len(email) > 254:
