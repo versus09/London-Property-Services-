@@ -57,6 +57,8 @@ async def verify_turnstile(token: str) -> None:
             )
             response.raise_for_status()
             result = response.json()
+            if not isinstance(result, dict):
+                raise ValueError("Unexpected verification response")
     except (httpx.HTTPError, ValueError):
         logger.error("Turnstile verification service unavailable")
         raise HTTPException(status_code=503, detail="Anti-spam verification is temporarily unavailable")
@@ -182,8 +184,12 @@ async def upsert_deal_and_associate(client: httpx.AsyncClient, deal_props: dict[
 async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
     token = os.getenv("HUBSPOT_SERVICE_KEY", "").strip()
     if not token: raise HTTPException(status_code=503, detail="CRM integration is not configured")
-    response = await client.request(method, f"{HUBSPOT_BASE}{path}",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, **kwargs)
+    try:
+        response = await client.request(method, f"{HUBSPOT_BASE}{path}",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"}, **kwargs)
+    except (httpx.TimeoutException, httpx.TransportError):
+        logger.error("HubSpot API transport failure method=%s path=%s", method, path)
+        raise HTTPException(status_code=503, detail="CRM is temporarily unavailable; retry required")
     if response.status_code >= 400:
         logger.error("HubSpot API error status=%s path=%s", response.status_code, path)
         if response.status_code == 404: raise HTTPException(status_code=404, detail="CRM record not found")
@@ -191,7 +197,15 @@ async def hubspot_request(client: httpx.AsyncClient, method: str, path: str, **k
         if response.status_code == 429: raise HTTPException(status_code=503, detail="CRM is temporarily rate limited")
         raise HTTPException(status_code=502, detail="CRM could not save the enquiry")
     if response.status_code == 204 or not response.content: return {}
-    return response.json()
+    try:
+        result = response.json()
+    except ValueError:
+        logger.error("HubSpot API returned invalid JSON method=%s path=%s", method, path)
+        raise HTTPException(status_code=502, detail="CRM returned an invalid response")
+    if not isinstance(result, dict):
+        logger.error("HubSpot API returned an unexpected response type method=%s path=%s", method, path)
+        raise HTTPException(status_code=502, detail="CRM returned an invalid response")
+    return result
 
 @app.middleware("http")
 async def limit_intake_body(request: Request, call_next):
