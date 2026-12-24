@@ -7,7 +7,7 @@ const forwardedConversions = new Set();
 let turnstileConfigPromise;
 let turnstileScriptPromise;
 let widgetId;
-let activeTokenResolver;
+let activeTokenHandlers;
 
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
@@ -53,42 +53,40 @@ async function getTurnstileToken() {
       execution: "execute",
       appearance: "interaction-only",
       callback: (token) => {
-        if (activeTokenResolver) {
-          const resolve = activeTokenResolver;
-          activeTokenResolver = undefined;
-          resolve(token);
+        if (activeTokenHandlers) {
+          const handlers = activeTokenHandlers;
+          activeTokenHandlers = undefined;
+          window.clearTimeout(handlers.timeout);
+          handlers.resolve(token);
         }
       },
       "error-callback": () => {
-        if (activeTokenResolver) {
-          const reject = activeTokenResolver;
-          activeTokenResolver = undefined;
-          reject(new Error("Anti-spam verification failed"));
+        if (activeTokenHandlers) {
+          const handlers = activeTokenHandlers;
+          activeTokenHandlers = undefined;
+          window.clearTimeout(handlers.timeout);
+          handlers.reject(new Error("Anti-spam verification failed"));
         }
       },
       "expired-callback": () => {
-        if (activeTokenResolver) {
-          const reject = activeTokenResolver;
-          activeTokenResolver = undefined;
-          reject(new Error("Anti-spam token expired"));
+        if (activeTokenHandlers) {
+          const handlers = activeTokenHandlers;
+          activeTokenHandlers = undefined;
+          window.clearTimeout(handlers.timeout);
+          handlers.reject(new Error("Anti-spam token expired"));
         }
       }
     });
   }
 
   return new Promise((resolve, reject) => {
-    const resolveOnce = (token) => {
-      window.clearTimeout(timeout);
-      activeTokenResolver = undefined;
-      resolve(token);
-    };
-    activeTokenResolver = resolveOnce;
     const timeout = window.setTimeout(() => {
-      if (activeTokenResolver === resolveOnce) {
-        activeTokenResolver = undefined;
+      if (activeTokenHandlers?.timeout === timeout) {
+        activeTokenHandlers = undefined;
         reject(new Error("Anti-spam verification timed out"));
       }
     }, 120000);
+    activeTokenHandlers = { resolve, reject, timeout };
     window.turnstile.execute(widgetId);
   });
 }
