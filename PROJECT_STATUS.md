@@ -210,3 +210,32 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 - Non è stata recuperata una prova della pubblicazione del modulo commerciale completo con tutti i campi richiesti.
 - Non è stata recuperata prova di implementazione o uso live di Fillout.
 - Per ogni nuova sessione, le voci dinamiche devono essere verificate nuovamente; le decisioni e ricerche storiche non devono essere rifatte senza motivo.
+
+
+## 12. Verifica di ripresa — 24 dicembre 2026, sessione successiva
+
+### Verifiche read-only eseguite
+
+- Render elenca tre servizi:
+  - sito pubblico `london-property-services`: static site, branch `main`, URL `https://london-property-services.onrender.com`;
+  - backend `lps-hubspot-intake`: web service, branch `integration/hubspot-intake`, root `backend`, URL `https://lps-hubspot-intake.onrender.com`;
+  - preview `lps-intake-preview`: static site, branch `integration/hubspot-intake`, URL `https://lps-intake-preview.onrender.com`.
+- Il backend continua ad avere il solo nome variabile `HUBSPOT_SERVICE_KEY` visibile nell'elenco Render. I valori non sono leggibili tramite lo strumento.
+- Il backend attuale su `integration/hubspot-intake` espone `/healthz` e `/readyz`; `/readyz` controlla soltanto che la variabile non sia vuota, non verifica che il token sia accettato da HubSpot. Quindi la presenza della variabile **non dimostra** l'autenticazione reale.
+- La cronologia dei log Render disponibile restituisce richieste periodiche `GET /healthz` con 200 del 23/12; non risultano log request per invii del form nel periodo interrogato. Questo non dimostra che non vi siano state prove al di fuori di quella finestra o che non siano state registrate altrove.
+- Il connettore HubSpot ha restituito `CONTACT` e `DEAL` con `readAccess=AVAILABLE` e `writeAccess=AVAILABLE` nel controllo schema. È un'autorizzazione del connettore, **non** una verifica della Service Key configurata su Render.
+
+### Disallineamento frontend/backend individuato
+
+- `contact.html` del branch pubblico `main` incorpora il form HubSpot con ID `deca9d4f-46b5-4f3c-9c9f-74ec3c34306f`.
+- `contact.js` del branch pubblico `main` contiene soltanto inizializzazione anno e menu; **non** ascolta l'evento `hs-form-event:on-submission:success` e non invia dati a `/api/hubspot/form-submission`.
+- `contact.js` del branch `integration/hubspot-intake` contiene invece il listener V4 e invia i dati al backend Render.
+- Quindi il sito pubblico attualmente su `main` non inoltra le submission al backend che crea/associa il Deal. L'esistenza del backend live non equivale a un'integrazione attiva sul sito pubblico.
+- Il branch `integration/hubspot-intake` è collegato a un servizio statico separato di preview e al backend; non è il branch del sito pubblico.
+- Questo è il prossimo punto tecnico da risolvere e testare sul preview prima di qualunque promozione a produzione.
+
+### Stato e autorizzazioni
+
+- Tutte le verifiche sopra sono read-only. Nessun file di codice, servizio Render, modulo HubSpot o configurazione live è stato modificato in questa verifica.
+- Non eseguire merge, cambiare branch del sito pubblico o deployare la preview in produzione senza autorizzazione esplicita.
+- Prossima sequenza tecnica: verificare la risposta reale del backend a una chiamata di test controllata senza creare record CRM; aggiungere/validare un controllo di autenticazione effettiva della Service Key in un percorso diagnostico sicuro, se necessario; correggere e testare l'inoltro V4 sul preview; soltanto dopo, preparare un piano di promozione del frontend e del backend.
