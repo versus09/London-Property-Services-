@@ -223,12 +223,17 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         response = MagicMock()
         response.status_code = 400
         response.content = b'{"category":"VALIDATION_ERROR","message":"firstname is required","submitted_email":"private@example.com"}'
+        response.json.return_value = {
+            "category": "VALIDATION_ERROR",
+            "message": "firstname is required",
+            "submitted_email": "private@example.com",
+        }
         client = AsyncMock()
         client.request.return_value = response
         with self.assertRaises(HTTPException) as caught:
             await hubspot_request(client, "POST", "/crm/test")
         self.assertEqual(caught.exception.status_code, 422)
-        self.assertIn("required Deal properties", caught.exception.detail)
+        self.assertIn("submitted values", caught.exception.detail)
         self.assertNotIn("private@example.com", caught.exception.detail)
         self.assertNotIn("firstname", caught.exception.detail)
 
