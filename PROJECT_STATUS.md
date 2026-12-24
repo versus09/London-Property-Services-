@@ -461,7 +461,7 @@ Questa sezione registra attività già svolte o discusse nelle conversazioni pre
 
 ### Test e verifica
 - PR CI run #100, ID `51678676841`: completata con successo sul commit di codice/test `a9d3960...`; job `backend-tests` success, inclusi sintassi JavaScript, regression test browser e unit test backend.
-- Il run push #101, ID `51678728798`, sul commit documentale `c161296...` era in coda al momento dell'aggiornamento; ricontrollare la conclusione.
+- Il run push #101, ID `51678728798`, sul commit documentale `c161296...` è stato completato con successo; tutti gli step del job sono success.
 - I nuovi test coprono: 11ª richiesta rifiutata, ignorare XFF falsificato, errore fail-closed su IP mancante/malformato, pulizia dei bucket scaduti e limite massimo di bucket.
 - Non è stato eseguito un test end-to-end del valore effettivo di `CF-Connecting-IP` attraverso il servizio Render live. Quindi il comportamento in CI è verificato, ma la presenza/affidabilità dell'header sul servizio reale resta da confermare prima del rollout.
 - Nessuna modifica a Render live, nessuna modifica HubSpot, nessun merge e nessun deploy.
