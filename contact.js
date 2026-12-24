@@ -100,6 +100,7 @@ async function getTurnstileToken() {
 
 window.addEventListener("hs-form-event:on-submission:success", async (event) => {
   let conversionId;
+  let shouldResetTurnstile = false;
   try {
     const form = window.HubSpotFormsV4?.getFormFromEvent(event);
     if (!form || form.getFormId() !== targetFormId) return;
@@ -108,6 +109,7 @@ window.addEventListener("hs-form-event:on-submission:success", async (event) => 
     if (!conversionId || forwardedConversions.has(conversionId)) return;
     // Reserve the conversion while its asynchronous forwarding is in progress.
     forwardedConversions.add(conversionId);
+    shouldResetTurnstile = true;
 
     const [fields, turnstileToken] = await Promise.all([
       form.getFormFieldValues(),
@@ -129,7 +131,7 @@ window.addEventListener("hs-form-event:on-submission:success", async (event) => 
   } finally {
     // Turnstile tokens are single-use. Reset after every attempt so a retry
     // obtains a fresh token even if Siteverify consumed the previous one.
-    if (widgetId !== undefined && window.turnstile) {
+    if (shouldResetTurnstile && widgetId !== undefined && window.turnstile) {
       window.turnstile.reset(widgetId);
     }
   }
