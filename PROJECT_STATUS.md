@@ -641,3 +641,14 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - Listener frontend: **test unit/regressione presenti; UX errori non adeguata per rilascio; E2E non eseguito**.
 - HTTP 400: **difetto di classificazione individuato, correzione proposta ma non implementata**.
 - Nessuna scrittura HubSpot, nessuna modifica Render, nessun merge o deploy.
+
+## 34. Correzione classificazione errori HubSpot HTTP 400 — 24 dicembre 2026
+
+- Modificato `backend/app.py` sul solo branch `security/hubspot-intake-hardening`.
+- Ora HTTP 400 viene classificato come HTTP 422 soltanto se il JSON upstream è un oggetto e `category == VALIDATION_ERROR`, coerentemente con la documentazione ufficiale HubSpot.
+- HTTP 400 senza categoria, con categoria differente, JSON non valido o risposta non-oggetto viene classificato come HTTP 502 generico.
+- Il body upstream e i dettagli potenzialmente contenenti dati personali non vengono inoltrati al visitatore né inclusi nel messaggio di errore.
+- Aggiornato il test di validation 400 per includere `category=VALIDATION_ERROR`; aggiunti test per categoria differente e categoria assente.
+- Fonti: https://hubspot.mintlify.io/docs/api-reference/latest/error-handling ; https://developers.hubspot.com/changelog/crm-api-write-validation-enforcement
+- I test sono aggiunti ma non ancora eseguiti in CI su questo commit.
+- Nessuna modifica a `contact.js`/UX, nessuna scrittura HubSpot, nessuna modifica Render, nessun merge o deploy.
