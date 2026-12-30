@@ -712,3 +712,31 @@ Fonti API ufficiali consultate:
 - PR #1 resta Draft/non merged, head `12c8e7e734b1273adb5af952fd973d3aff191c53`.
 - Run #139 (ID `52805494288`, push) e #140 (ID `52805501420`, pull_request) risultano entrambi `queued`; nessun risultato di test disponibile.
 - Il run CI non ha ancora fornito un risultato per il commit corrente. Non attribuire il PASS locale JavaScript alla suite Python/backend.
+
+
+## 12. Confronto branch e revisione antispam HubSpot — 30 dicembre 2026
+
+### Confronto dei rami
+
+- Il confronto GitHub conferma che `security/hubspot-intake-hardening` è 87 commit avanti e 0 dietro rispetto a `integration/hubspot-intake`; il diff funzionale della PR resta concentrato in 7 file.
+- Il modulo `contact.html` su `main` e su `integration/hubspot-intake` usa lo stesso form ID HubSpot `deca9d4f-46b5-4f3c-9c9f-74ec3c34306f`.
+- `contact.js` su `main` contiene soltanto la gestione del menu e dell'anno; il listener di inoltro manca.
+- `contact.js` su `integration/hubspot-intake` contiene il listener custom ma invia una richiesta senza token Turnstile. Il backend security invece richiede obbligatoriamente `turnstileToken`. Pertanto, anche se si promuovesse solo il frontend integration al backend security, la richiesta sarebbe rifiutata. Il rilascio deve allineare insieme frontend e backend security.
+- Il backend integration usa ricerca Deal per nome e poi creazione; il backend security sostituisce questo meccanismo con upsert su proprietà univoca e associazione sempre tentata. È un miglioramento concreto per la gestione duplicati e dei retry, ma dipende dalla proprietà univoca mancante.
+
+### Antispam HubSpot — verifica documentale aggiornata
+
+- La documentazione HubSpot aggiornata il 22 settembre 2026 conferma che il CAPTCHA (reCAPTCHA v2/v3) può essere inserito nelle impostazioni del form e impedisce l'invio ai visitatori che non superano la verifica.
+- La stessa documentazione avverte che, se CAPTCHA è attivo, invii attraverso l'API Submit data for a form o altre integrazioni form non vengono accettati.
+- Il sito usa un embed HubSpot nativo, poi un listener Forms V4 che inoltra il follow-up al backend. La documentazione consultata non chiarisce in modo sufficiente se questa specifica combinazione embed nativo + listener V4 sia compatibile con CAPTCHA attivo. Non attivare il CAPTCHA in produzione senza un test controllato del flusso nativo e del follow-up.
+- Turnstile nel branch security viene verificato dopo l'evento di successo del form HubSpot: protegge il backend e la creazione Deal, ma non impedisce al form nativo di creare/aggiornare prima il Contact. Questo limite è esplicitamente documentato nel README del backend.
+- La verifica server-side Turnstile è obbligatoria; token sono monouso e scadono dopo 5 minuti secondo la documentazione Cloudflare.
+
+Fonti:
+- HubSpot, Prevent and filter spam in form submissions (22 settembre 2026): https://knowledge.hubspot.com/forms/prevent-spam-form-submissions
+- Cloudflare, Validate the token (1 dicembre 2026): https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+
+### CI — ultimo controllo
+
+- Run #139 push (ID `52805494288`) e #140 pull_request (ID `52805501420`) restano `queued`; i job `backend-tests` non hanno ancora iniziato e non è disponibile alcun esito.
+- PR #1 resta Draft, aperta e non merged; head aggiornato `eb8be12a22b8e893a6b487892c8a7111e83e2b92`.
