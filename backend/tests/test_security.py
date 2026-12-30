@@ -1,11 +1,14 @@
 import unittest
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi import HTTPException
+import app as app_module
 from app import Submission, FieldValue, verify_turnstile, enforce_rate_limit, rate_limit_buckets
 
 class SecurityTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         rate_limit_buckets.clear()
+        app_module.rate_limit_last_cleanup = 0.0
+        app_module.RATE_LIMIT_MAX_BUCKETS = 4096
 
     def test_submission_requires_turnstile_token(self):
         with self.assertRaises(Exception):
