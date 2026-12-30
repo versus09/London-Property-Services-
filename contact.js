@@ -10,6 +10,20 @@ let widgetId;
 let activeTokenHandlers;
 let submissionQueue = Promise.resolve();
 
+function showSubmissionStatus(message, isError = false) {
+  let status = document.getElementById("lps-submission-status");
+  if (!status) {
+    status = document.createElement("p");
+    status.id = "lps-submission-status";
+    status.style.marginTop = "12px";
+    const formFrame = document.querySelector(".hs-form-frame");
+    (formFrame ? formFrame.parentElement : document.body).appendChild(status);
+  }
+  status.setAttribute("role", isError ? "alert" : "status");
+  status.setAttribute("aria-live", isError ? "assertive" : "polite");
+  status.textContent = message;
+}
+
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
   if (!turnstileScriptPromise) {
@@ -99,7 +113,6 @@ async function requestTurnstileToken() {
   });
 }
 
-
 function getTurnstileToken() {
   return requestTurnstileToken();
 }
@@ -123,11 +136,31 @@ async function forwardSuccessfulSubmission(form, conversionId, fieldsPromise) {
     });
     if (!response.ok) {
       forwardedConversions.delete(conversionId);
+      showSubmissionStatus(
+        "Your form was submitted, but we could not complete the internal recording of your enquiry. Please contact us before assuming any work has been scheduled.",
+        true
+      );
       console.error("The enquiry was accepted by HubSpot, but the CRM follow-up could not be recorded.");
+      return;
     }
+
+    const result = await response.json();
+    if (result?.status !== "ok") {
+      forwardedConversions.delete(conversionId);
+      showSubmissionStatus(
+        "Your form was submitted, but we could not confirm the internal recording of your enquiry. Please contact us before assuming any work has been scheduled.",
+        true
+      );
+      return;
+    }
+    showSubmissionStatus("Thank you. Your enquiry has been received.");
   } catch (_) {
     // Allow a later retry if token acquisition or the backend request failed.
     if (conversionId) forwardedConversions.delete(conversionId);
+    showSubmissionStatus(
+      "Your form was submitted, but we could not complete the internal recording of your enquiry. Please contact us before assuming any work has been scheduled.",
+      true
+    );
     // Do not expose visitor data or interfere with HubSpot's successful submission.
   } finally {
     // Turnstile tokens are single-use. Reset after every attempt so a retry
@@ -135,7 +168,7 @@ async function forwardSuccessfulSubmission(form, conversionId, fieldsPromise) {
     if (shouldResetTurnstile && widgetId !== undefined && window.turnstile) {
       try {
         window.turnstile.reset(widgetId);
-      } catch (error) {
+      } catch (_) {
         console.error("Turnstile widget could not be reset.");
       }
     }
