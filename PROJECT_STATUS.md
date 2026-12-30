@@ -689,8 +689,9 @@ Fonti API ufficiali consultate:
 
 ### GitHub Actions e PR
 
-- PR #1 rimane aperta, Draft, non merged. Base `integration/hubspot-intake`; head `security/hubspot-intake-hardening`; head commit `304e599cdb8f4e652aed9119f6d993505893a61d`.
+- PR #1 rimane aperta, Draft, non merged. Base `integration/hubspot-intake`; head `security/hubspot-intake-hardening`; head commit `a15f0b6cc5c09b3bb46ca17a555907ad2c957ecc` (aggiornamento documentale del 30/12).
 - Run #132 (ID `52804376117`) e run #135 (ID `52804685447`) sono stati ricontrollati: entrambi risultano `queued`, senza job conclusi. Nessun esito PASS/FAIL disponibile.
+- Dopo il commit documentale `a15f0b6...`, la ricerca dei run associati al nuovo SHA non ha restituito un nuovo run al momento del controllo; non attribuire i run #132/#135 a questo commit.
 - Il workflow previsto esegue `node --check contact.js`, `node --test contact.test.js` e `python -m unittest discover -s tests -v` su Python 3.13.
 - La revisione del file `contact.js` e dei test mostra tre test browser-listener: cattura sincrona dei dati evento, avviso accessibile in caso di errore backend, avviso accessibile quando manca il conversion ID. Non sono test end-to-end su un browser reale, Cloudflare, Render o HubSpot.
 
