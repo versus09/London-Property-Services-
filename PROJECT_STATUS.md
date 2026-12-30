@@ -661,3 +661,43 @@ Configurazione da predisporre in HubSpot, previa autorizzazione utente:
 - Corretto il mock per restituire esplicitamente `category=VALIDATION_ERROR` e aggiornata l'asserzione al messaggio generico effettivo. Commit test: `a005bdd22ff8973ff74333c6cd7ee3025925f44d`.
 - La CI deve essere rieseguita sul nuovo HEAD; fino all'esito non si dichiara superata la correzione.
 - Nessuna modifica live, nessuna scrittura HubSpot, nessun merge o deploy.
+
+
+## 10. Audit di continuità e compatibilità API — 30 dicembre 2026
+
+### Stato live ricontrollato
+
+- Sito pubblico Render: servizio statico `london-property-services`, branch `main`. Ultimo deploy elencato: commit `bddaa8bc03758796f8b4e544ae7eb6ec129dea76`, messaggio `Remove unverified custom form submission handler`, stato `live`.
+- Il `contact.js` su `main` non contiene il listener che inoltra l'evento HubSpot al backend. Quindi il flusso automatico per creare il Deal non è presente nel sito pubblico.
+- Backend Render: servizio `lps-hubspot-intake`, branch `integration/hubspot-intake`, una istanza, auto deploy attivo. Variabili elencate: soltanto `HUBSPOT_SERVICE_KEY`; non sono presenti `TURNSTILE_SITE_KEY` e `TURNSTILE_SECRET_KEY`.
+- Non risultano deploy del branch di hardening. Nessuna modifica CRM o deploy è stata eseguita in questo audit.
+- Metriche Render per `POST /api/hubspot/form-submission` nella finestra 23–30 dicembre: nessun dato restituito. Questo non prova che l'endpoint non sia mai stato chiamato; significa soltanto che la query metrica non ha restituito punti.
+- Log Render filtrati per l'endpoint nella finestra disponibile: nessuna riga restituita.
+
+### HubSpot — schema e API
+
+- Nuova verifica delle proprietà Deal: `lps_conversion_id` non è stata trovata; le proprietà standard e custom usate nel mapping sono presenti.
+- Il connettore HubSpot disponibile per creare proprietà non espone il parametro `hasUniqueValue`; non usare quel tool per creare una proprietà ordinaria non univoca che non soddisfa il requisito del codice.
+- La documentazione ufficiale HubSpot conferma l'endpoint batch upsert `POST /crm/objects/2026-09/{objectTypeId}/batch/upsert`, l'uso di `idProperty` con una proprietà univoca, e l'ID oggetto Deal `0-3`.
+- La risposta dell'upsert include `new` nell'oggetto risultato; la verifica del codice che controlla questo booleano è coerente con il modello API.
+- La documentazione ufficiale conferma l'endpoint di associazione predefinita `PUT /crm/objects/2026-09/{fromObjectType}/{fromObjectId}/associations/default/{toObjectType}/{toObjectId}`. Il percorso del codice Deal → Contact è coerente con questo schema.
+- Le chiamate API non sono state eseguite sul CRM con la Service Key; gli endpoint sono verificati documentalmente, non provati dal backend live.
+
+Fonti API ufficiali consultate:
+- https://hubspot.mintlify.io/docs/api-reference/latest/crm/using-object-apis
+- https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide
+
+### GitHub Actions e PR
+
+- PR #1 rimane aperta, Draft, non merged. Base `integration/hubspot-intake`; head `security/hubspot-intake-hardening`; head commit `304e599cdb8f4e652aed9119f6d993505893a61d`.
+- Run #132 (ID `52804376117`) e run #135 (ID `52804685447`) sono stati ricontrollati: entrambi risultano `queued`, senza job conclusi. Nessun esito PASS/FAIL disponibile.
+- Il workflow previsto esegue `node --check contact.js`, `node --test contact.test.js` e `python -m unittest discover -s tests -v` su Python 3.13.
+- La revisione del file `contact.js` e dei test mostra tre test browser-listener: cattura sincrona dei dati evento, avviso accessibile in caso di errore backend, avviso accessibile quando manca il conversion ID. Non sono test end-to-end su un browser reale, Cloudflare, Render o HubSpot.
+
+### Esito tecnico aggiornato
+
+- Il percorso API batch upsert e l'associazione default sono coerenti con la documentazione ufficiale.
+- Restano bloccanti: proprietà Deal `lps_conversion_id` con unicità attiva; variabili Turnstile; verifica antispam nativa HubSpot; verifica effettiva del Service Key e dei suoi scope; validazione del trust model IP; esito CI; prova end-to-end.
+- La verifica della protezione antispam nativa HubSpot richiede accesso all'editor del form o una prova controllata; non è deducibile dalla sola lettura delle proprietà CRM.
+- Il sito pubblico e il backend non sono sincronizzati con il branch di hardening. La promozione al sito `main` deve essere pianificata separatamente dalla PR #1, che ha come base il branch backend di integrazione.
+- Non dichiarare l'integrazione completata finché non è verificato un invio reale fino al Deal associato, con gestione duplicati e protezione antispam.
