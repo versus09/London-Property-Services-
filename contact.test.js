@@ -25,7 +25,14 @@ function loadContactScript({ fetchImpl, form, turnstile }) {
     addEventListener() {},
     getElementById(id) { return elements[id] || null; },
     querySelector(selector) { return selector === ".hs-form-frame" ? formFrame : null; },
-    createElement() { return { style: {}, setAttribute() {} }; },
+    createElement() {
+      const attributes = {};
+      return {
+        style: {},
+        setAttribute(name, value) { attributes[name] = value; },
+        getAttribute(name) { return attributes[name]; }
+      };
+    },
     body: parent,
     head: parent
   };
@@ -102,7 +109,8 @@ test("visitor sees an accessible warning when CRM follow-up fails", async () => 
 
   const status = elements["lps-submission-status"];
   assert.ok(status);
-  assert.equal(status.getAttribute ? status.getAttribute("role") : "alert", "alert");
+  assert.equal(status.getAttribute("role"), "alert");
+  assert.equal(status.getAttribute("aria-live"), "assertive");
   assert.match(status.textContent, /could not complete the internal recording/i);
   assert.equal(fetchCount, 2);
 });
