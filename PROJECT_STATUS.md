@@ -702,3 +702,13 @@ Fonti API ufficiali consultate:
 - La verifica della protezione antispam nativa HubSpot richiede accesso all'editor del form o una prova controllata; non è deducibile dalla sola lettura delle proprietà CRM.
 - Il sito pubblico e il backend non sono sincronizzati con il branch di hardening. La promozione al sito `main` deve essere pianificata separatamente dalla PR #1, che ha come base il branch backend di integrazione.
 - Non dichiarare l'integrazione completata finché non è verificato un invio reale fino al Deal associato, con gestione duplicati e protezione antispam.
+
+
+## 11. Verifiche supplementari successive — 30 dicembre 2026
+
+- Test browser JavaScript eseguiti localmente su una copia dei file `contact.js` e `contact.test.js` recuperati dal branch di hardening: `node --check contact.js` PASS; `node --test contact.test.js` PASS, **3 test su 3**, zero fallimenti. Questa verifica copre solo il listener browser simulato, non un browser reale o il backend.
+- Ricontrollate le opzioni effettive HubSpot: `tipologia_di_intervento` contiene esattamente `pulizia`, `manutenzione`, `gestione_del_verde`, `gestione_rifiuti`, `servizio_integrato`, `altro`; `frequenza_del_servizio` contiene `una_tantum`, `giornaliera`, `settimanale`, `mensile`, `personalizzata`. I valori prodotti dalle funzioni di mapping corrispondono alle opzioni presenti. La proprietà data è di tipo date. Pipeline `default` e stage `appointmentscheduled` sono presenti.
+- `lps_conversion_id` è stata nuovamente cercata con lettura diretta delle definizioni: assente.
+- PR #1 resta Draft/non merged, head `12c8e7e734b1273adb5af952fd973d3aff191c53`.
+- Run #139 (ID `52805494288`, push) e #140 (ID `52805501420`, pull_request) risultano entrambi `queued`; nessun risultato di test disponibile.
+- Il run CI non ha ancora fornito un risultato per il commit corrente. Non attribuire il PASS locale JavaScript alla suite Python/backend.
