@@ -24,6 +24,13 @@ function showSubmissionStatus(message, isError = false) {
   status.textContent = message;
 }
 
+function showFollowUpFailure() {
+  showSubmissionStatus(
+    "Your form was submitted, but we could not complete the internal recording of your enquiry. Please contact us before assuming any work has been scheduled.",
+    true
+  );
+}
+
 function loadTurnstileScript() {
   if (window.turnstile) return Promise.resolve();
   if (!turnstileScriptPromise) {
@@ -136,10 +143,7 @@ async function forwardSuccessfulSubmission(form, conversionId, fieldsPromise) {
     });
     if (!response.ok) {
       forwardedConversions.delete(conversionId);
-      showSubmissionStatus(
-        "Your form was submitted, but we could not complete the internal recording of your enquiry. Please contact us before assuming any work has been scheduled.",
-        true
-      );
+      showFollowUpFailure();
       console.error("The enquiry was accepted by HubSpot, but the CRM follow-up could not be recorded.");
       return;
     }
@@ -157,10 +161,7 @@ async function forwardSuccessfulSubmission(form, conversionId, fieldsPromise) {
   } catch (_) {
     // Allow a later retry if token acquisition or the backend request failed.
     if (conversionId) forwardedConversions.delete(conversionId);
-    showSubmissionStatus(
-      "Your form was submitted, but we could not complete the internal recording of your enquiry. Please contact us before assuming any work has been scheduled.",
-      true
-    );
+    showFollowUpFailure();
     // Do not expose visitor data or interfere with HubSpot's successful submission.
   } finally {
     // Turnstile tokens are single-use. Reset after every attempt so a retry
@@ -181,13 +182,19 @@ window.addEventListener("hs-form-event:on-submission:success", (event) => {
   let form;
   let conversionId;
   let fieldsPromise;
+  let isTargetForm = false;
   try {
     form = window.HubSpotFormsV4?.getFormFromEvent(event);
     if (!form || form.getFormId() !== targetFormId) return;
+    isTargetForm = true;
     conversionId = form.getConversionId();
-    if (!conversionId) return;
+    if (!conversionId) {
+      showFollowUpFailure();
+      return;
+    }
     fieldsPromise = Promise.resolve(form.getFormFieldValues());
   } catch (_) {
+    if (isTargetForm) showFollowUpFailure();
     return;
   }
 
