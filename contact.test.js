@@ -114,3 +114,27 @@ test("visitor sees an accessible warning when CRM follow-up fails", async () => 
   assert.match(status.textContent, /could not complete the internal recording/i);
   assert.equal(fetchCount, 2);
 });
+
+test("visitor sees an accessible warning when HubSpot omits the conversion ID", () => {
+  const form = {
+    getFormId: () => "deca9d4f-46b5-4f3c-9c9f-74ec3c34306f",
+    getConversionId: () => "",
+    getFormFieldValues() {
+      throw new Error("Fields should not be read without a conversion ID");
+    }
+  };
+  const { listeners, elements } = loadContactScript({
+    form,
+    fetchImpl: () => {
+      throw new Error("No network request should be made");
+    },
+    turnstile: undefined
+  });
+
+  listeners["hs-form-event:on-submission:success"]({});
+
+  const status = elements["lps-submission-status"];
+  assert.ok(status);
+  assert.equal(status.getAttribute("role"), "alert");
+  assert.match(status.textContent, /could not complete the internal recording/i);
+});
